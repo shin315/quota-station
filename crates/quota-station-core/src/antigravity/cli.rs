@@ -193,7 +193,7 @@ pub fn run(cli: &Cli, args: &[String], out: &mut dyn Write, err: &mut dyn Write)
             if has("--json") {
                 print_json(out, &view);
             } else {
-                print_status(&view, out);
+                print_status(&view, now, out);
             }
             if view.status == "ok" || view.reason.as_deref() == Some("no_accounts") {
                 0
@@ -505,10 +505,16 @@ pub fn status(cli: &Cli, report: &Response, emails: bool, now: OffsetDateTime) -
         .iter()
         .filter_map(|a| {
             let summary = index.accounts.get((a.account as usize).checked_sub(1)?)?;
-            let windows = export::read(&cli.app, &summary.email)
-                .and_then(|r| r.payload.get("quota_summary").filter(|s| s.is_object()).cloned())
-                .map(|s| agy::quota_summary(&s))
-                .unwrap_or_default();
+            let mut windows = Vec::new();
+            if let Some(record) = export::read(&cli.app, &summary.email) {
+                windows = export::summary_windows(&record.payload);
+                for recovered in record.recovered_windows(a) {
+                    if !windows.iter().any(|w| w.id == recovered.id) {
+                        windows.push(recovered.clone());
+                    }
+                }
+            }
+            agy::sort_windows(&mut windows);
             Some(AccountOut {
                 account: a.account,
                 label: summary.name.clone().filter(|n| !n.trim().is_empty()),
@@ -556,7 +562,7 @@ pub fn status(cli: &Cli, report: &Response, emails: bool, now: OffsetDateTime) -
     }
 }
 
-fn print_status(view: &StatusOut, out: &mut dyn Write) {
+fn print_status(view: &StatusOut, now: OffsetDateTime, out: &mut dyn Write) {
     if view.status != "ok" {
         let why = view.reason.as_deref().unwrap_or("unavailable");
         let _ = match why {
@@ -574,6 +580,12 @@ fn print_status(view: &StatusOut, out: &mut dyn Write) {
         match s.map(|s| (s.status.as_str(), s.effective_percent_remaining)) {
             Some(("known", Some(l))) => format!("{l:>3.0}%"),
             Some(("reset_pending", _)) => "rset".into(),
+            _ if scope == GEMINI => a
+                .windows
+                .iter()
+                .find(|w| w.id == "gemini_5h" && !w.reset_passed(now))
+                .and_then(|w| w.percent_remaining)
+                .map_or_else(|| "   -".into(), |p| format!("{p:>3.0}% (5h)")),
             _ => "   -".into(),
         }
     };

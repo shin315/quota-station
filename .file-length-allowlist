@@ -15,7 +15,7 @@
 1028 crates/quota-station-core/tests/agents_skills.rs
 1016 crates/quota-station-core/tests/ext.rs
 1136 src-tauri/src/skills.rs
-1486 src-tauri/src/state.rs
+1467 src-tauri/src/state.rs
 1134 src/App.tsx
 1013 src/agents/McpDialogs.tsx
 1953 src/fixtures/fakeApi.ts

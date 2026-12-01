@@ -11,18 +11,16 @@ use std::time::Instant;
 
 use quota_station_core::alerts::{self, Memory};
 #[cfg(feature = "antigravity-accounts")]
+use quota_station_core::antigravity::listing;
+#[cfg(feature = "antigravity-accounts")]
 use quota_station_core::antigravity::oauth_server;
 #[cfg(feature = "antigravity-accounts")]
 use quota_station_core::antigravity::pace::Pace;
-#[cfg(feature = "antigravity-accounts")]
-use quota_station_core::antigravity::{export, index};
 use quota_station_core::app_dir::AppDir;
 use quota_station_core::claude::session;
 use quota_station_core::claude::state::AccountOut;
 use quota_station_core::claude::store::Store;
 use quota_station_core::detail;
-#[cfg(feature = "antigravity-accounts")]
-use quota_station_core::detail::AgyDetail;
 use quota_station_core::detail::ClaudeDetail;
 use quota_station_core::ext::Hooks;
 use quota_station_core::history::Seen;
@@ -514,31 +512,14 @@ impl Inner {
         }
         #[cfg(feature = "antigravity-accounts")]
         if snapshot.agy.source.as_deref() == Some(quota_station_core::snapshot::LIST_SOURCE) {
-            detail::apply_agy(&mut snapshot.agy, &self.agy_details(), now);
+            let details = listing::details(&self.app_dir(), self.agy.as_ref());
+            detail::apply_agy(&mut snapshot.agy, &details, now);
         }
         if self.settings.hide_names {
             detail::hide_names(&mut snapshot.claude);
             detail::hide_names(&mut snapshot.agy);
         }
         snapshot
-    }
-
-    /// Each Antigravity account this app logs in, by its number, with its
-    /// last reading.
-    #[cfg(feature = "antigravity-accounts")]
-    fn agy_details(&self) -> Vec<AgyDetail> {
-        let app = self.app_dir();
-        let Ok(index) = index::load(&app) else { return Vec::new() };
-        index
-            .accounts
-            .iter()
-            .enumerate()
-            .map(|(i, a)| AgyDetail {
-                number: (i + 1) as u32,
-                email: Some(a.email.clone()),
-                payload: export::read(&app, &a.email).map(|r| r.payload),
-            })
-            .collect()
     }
 
     /// The main window's tab named `name`: one of the app's own or of the

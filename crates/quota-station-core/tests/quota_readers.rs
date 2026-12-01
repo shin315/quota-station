@@ -288,6 +288,30 @@ fn agy_quota_reads_its_windows_and_never_opens_a_browser() {
     assert!(!dir.join("opened").exists(), "`open` only fails for agy");
 }
 
+#[cfg(unix)]
+#[test]
+fn an_unused_third_party_bucket_does_not_make_fresh_gemini_stale() {
+    let dir = temp_dir("readers-agy-unused-bucket");
+    let app = AppDir::new(dir.join("app"));
+    let tools = agy_cli(&dir);
+    let answer = json!({"command":{"name":"usage","data":{"groups":[
+        {"name":"Gemini Models","buckets":[
+            {"id":"gemini-5h","window":"5h","remaining_fraction":0.83,"reset_time":"2030-01-15T14:00:00Z"},
+            {"id":"gemini-weekly","window":"weekly","remaining_fraction":0.35,"reset_time":"2030-01-17T14:00:00Z"}
+        ]},
+        {"name":"Claude and GPT models","buckets":[
+            {"id":"3p-5h","window":"5h","remaining_fraction":1,"reset_time":"1970-01-01T00:00:00Z"},
+            {"id":"3p-weekly","window":"weekly","remaining_fraction":1,"reset_time":"1970-01-01T00:00:00Z"}
+        ]}
+    ]}}});
+    std::fs::write(dir.join("agy.json"), answer.to_string()).unwrap();
+    let report = read_agy(&tools, &app);
+    let agy = row(&report, "agy");
+    assert_eq!(agy.state.status, "fresh");
+    assert_eq!(agy.window("claude_gpt_5h").unwrap().resets_at, None);
+    assert_eq!(left(&report, "agy", "gemini_weekly"), Some(35.0));
+}
+
 #[test]
 fn the_running_language_server_names_its_account_by_a_hash_and_goes_stale() {
     let dir = temp_dir("readers-agy-loopback");

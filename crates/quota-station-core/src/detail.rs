@@ -14,6 +14,7 @@
 use serde_json::Value;
 use time::OffsetDateTime;
 
+use crate::quota::Window;
 use crate::snapshot::{Line, LineKind, Section};
 use crate::time_util::is_after;
 
@@ -130,6 +131,7 @@ pub struct AgyDetail {
     pub number: u32,
     pub email: Option<String>,
     pub payload: Option<Value>,
+    pub recovered_windows: Vec<Window>,
 }
 
 /// Gives each Antigravity account the app reads its four windows and
@@ -143,8 +145,21 @@ pub fn apply_agy(section: &mut Section, details: &[AgyDetail], now: Option<Offse
             continue;
         };
         if let Some(payload) = &detail.payload {
-            let windows = agy_windows(payload, now);
+            let mut windows = agy_windows(payload, now);
+            for window in &detail.recovered_windows {
+                let kind = match window.id.as_str() {
+                    "gemini_5h" => LineKind::GeminiSession,
+                    "gemini_weekly" => LineKind::GeminiWeek,
+                    _ => continue,
+                };
+                if let Some(left) = window.percent_remaining {
+                    if !windows.iter().any(|w| w.kind == kind) {
+                        windows.push(line(kind, left, window.resets_at.clone(), now));
+                    }
+                }
+            }
             if !windows.is_empty() {
+                windows.sort_by_key(|w| w.kind as u8);
                 account.windows = windows;
             }
         }

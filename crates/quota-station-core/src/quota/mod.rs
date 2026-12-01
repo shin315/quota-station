@@ -282,6 +282,9 @@ pub struct AgyAccount {
     /// `gemini` and `claude_gpt`.
     #[serde(default)]
     pub scopes: Vec<Scope>,
+    /// Gemini windows absent from this account's own quota summary.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub recovered_windows: Vec<Window>,
 }
 
 impl Response {

@@ -94,8 +94,14 @@ fn each_antigravity_account_gets_its_four_windows_from_the_apps_reading() {
             number: 1,
             email: Some("lanpham.ultra@example.com".into()),
             payload: Some(reading("agy-reading-1.json")),
+            recovered_windows: Vec::new(),
         },
-        AgyDetail { number: 2, email: Some("lan.ultra2@example.com".into()), payload: None },
+        AgyDetail {
+            number: 2,
+            email: Some("lan.ultra2@example.com".into()),
+            payload: None,
+            recovered_windows: Vec::new(),
+        },
     ];
     detail::apply_agy(&mut s.agy, &details, now);
     let a = &s.agy.accounts;
@@ -130,6 +136,7 @@ fn antigravity_readings_are_not_used_without_the_apps_list() {
         number: 1,
         email: Some("lanpham.ultra@example.com".into()),
         payload: Some(reading("agy-reading-1.json")),
+        recovered_windows: Vec::new(),
     }];
     let before = s.agy.accounts.clone();
     detail::apply_agy(&mut s.agy, &details, parse_ts(&report.generated_at));

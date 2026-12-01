@@ -63,16 +63,21 @@ pub struct Tools {
 
 impl Tools {
     /// The system's process list, and `agy` where it is installed: on
-    /// the `PATH` (an app opened from Finder has launchd's, which leaves out
-    /// `~/.local/bin`; a read from a shell has the shell's), then in
-    /// Homebrew's folders; on Windows `agy.exe`, then in the folder its
+    /// the `PATH`, then in Homebrew's folders and `~/.local/bin` (which
+    /// Finder's PATH leaves out); on Windows `agy.exe`, then in the folder its
     /// installer uses, `%LOCALAPPDATA%\agy\bin`. Windows lists no process
     /// of this user's ([`crate::win::Tasks`]), so a read there is `agy`'s
     /// alone.
     pub fn system() -> Tools {
+        #[cfg(not(windows))]
+        let install_dir =
+            || std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/bin"));
+        #[cfg(windows)]
+        let install_dir =
+            || std::env::var_os("LOCALAPPDATA").map(|local| PathBuf::from(local).join("agy/bin"));
         let installed = || {
-            let local = std::env::var_os("LOCALAPPDATA").filter(|_| cfg!(windows))?;
-            runner::program_in(&PathBuf::from(local).join("agy").join("bin"), "agy")
+            let dir = install_dir().filter(|dir| dir.is_absolute())?;
+            runner::program_in(&dir, "agy")
         };
         Tools {
             agy: runner::on_path("agy").or_else(installed),
@@ -340,8 +345,12 @@ pub fn quota_summary(raw: &Value) -> Vec<Window> {
         return Vec::new();
     };
     let mut windows: Vec<Window> = groups.iter().flat_map(group_windows).collect();
-    windows.sort_by_key(|w| (group_rank(&w.id), kind_rank(w)));
+    sort_windows(&mut windows);
     windows
+}
+
+pub(crate) fn sort_windows(windows: &mut [Window]) {
+    windows.sort_by_key(|w| (group_rank(&w.id), kind_rank(w)));
 }
 
 fn group_rank(id: &str) -> u8 {
@@ -455,6 +464,8 @@ fn bucket_window(group: &str, bucket: &Value) -> Option<Window> {
     let described = text(bucket.get("description")).is_some();
     let window = match remaining_fraction(bucket) {
         Some(left) => {
+            // agy uses the Unix epoch for an unused bucket with no reset.
+            let resets_at = resets_at.filter(|at| left != 1.0 || at != "1970-01-01T00:00:00.000Z");
             let used = (1.0 - if left.is_finite() { left.clamp(0.0, 1.0) } else { 0.0 }) * 100.0;
             Window::used(&format!("{}_{kind_id}", group_id(group, &id)), kind, used, resets_at)
         }
