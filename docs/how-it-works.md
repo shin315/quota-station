@@ -38,7 +38,8 @@ vendor's own tool renews it when it next runs.
   for the ChatGPT login's five-hour and weekly windows. Codex's `app-server` is
   never started for a read.
 - **Antigravity**: `agy -p /quota --output-format json` (the first `agy` on the
-  app's `PATH`, else in `/opt/homebrew/bin` or `/usr/local/bin`), with
+  app's `PATH`, else in `/opt/homebrew/bin`, `/usr/local/bin` or
+  `~/.local/bin`), with
   stand-ins for `open` and `xdg-open` first on its `PATH` so it cannot open a
   browser; when that gives no numbers, the language server
   of a running agy or Antigravity.app, found with `ps` and `lsof`, asked on
@@ -236,6 +237,11 @@ feature (see [`THIRD_PARTY.md`](../THIRD_PARTY.md)). Without it the `Antigravity
   `daily-cloudcode-pa.googleapis.com`. Each reading goes, in the quota cache
   layout, to the app's `antigravity/` folder; the Antigravity row lists every
   account from there, beside the live read of the account in use.
+  When the summary omits Gemini, matching model quotas with a reset within
+  five hours can supply the five-hour window. A fresh live reading can
+  supply missing Gemini windows for the account it matches. The five-hour
+  value can be shown on its own. Automatic switching requires the weekly
+  bound as well when using a recovered five-hour value.
   The pace: the account in use with each of the
   app's reads, the others every 10 minutes and when the `Antigravity` tab opens,
   one account at a time, and no account twice within a minute (a reading

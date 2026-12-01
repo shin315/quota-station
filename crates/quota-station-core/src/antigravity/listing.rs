@@ -17,6 +17,7 @@ use super::export;
 use super::index::{self, AccountIndex};
 use super::switch;
 use crate::app_dir::AppDir;
+use crate::detail::AgyDetail;
 use crate::quota::{
     agy, iso, parse_iso, semantics, AgyAccount, AgyAccounts, Provider, Scope, Window,
 };
@@ -70,15 +71,70 @@ pub fn attach(row: &mut Provider, app: &AppDir, now: OffsetDateTime) {
     row.agy_accounts = Some(AgyAccounts {
         status: "ok".into(),
         reason: None,
-        active_basis: basis,
+        active_basis: basis.clone(),
         accounts: read
             .into_iter()
-            .map(|(mut a, _)| {
+            .map(|(mut a, mut windows)| {
                 a.active = Some(a.account) == active;
+                if a.active
+                    && a.status == "fresh"
+                    && matches!(basis.as_deref(), Some("identity" | "reading"))
+                    && row.state.status == "fresh"
+                {
+                    for id in ["gemini_5h", "gemini_weekly"] {
+                        if let Some(window) =
+                            row.window(id).filter(|w| w.percent_remaining.is_some())
+                        {
+                            if !windows.iter().any(|w| w.id == id) {
+                                windows.push(window.clone());
+                                a.recovered_windows.push(window.clone());
+                            }
+                        }
+                    }
+                }
+                a.scopes = semantics::AGY_SCOPES
+                    .iter()
+                    .filter(|&&scope| {
+                        // A recovered session with no weekly bound is still
+                        // shown as a window, but cannot drive rotation.
+                        scope != semantics::AGY_SCOPES[0]
+                            || a.recovered_windows.is_empty()
+                            || ["gemini_5h", "gemini_weekly"]
+                                .iter()
+                                .all(|id| windows.iter().any(|w| w.id == *id))
+                    })
+                    .filter_map(|s| scope(s, &windows, now))
+                    .collect();
                 a
             })
             .collect(),
     });
+}
+
+/// The detailed windows and names, using recoveries from the same reading.
+pub fn details(app: &AppDir, report: Option<&crate::quota::Response>) -> Vec<AgyDetail> {
+    let Ok(index) = index::load(app) else { return Vec::new() };
+    let list =
+        report.and_then(|report| report.primary("agy")).and_then(|row| row.agy_accounts.as_ref());
+    index
+        .accounts
+        .iter()
+        .enumerate()
+        .map(|(i, a)| {
+            let record = export::read(app, &a.email);
+            let recovered_windows = list
+                .and_then(|list| list.accounts.get(i))
+                .zip(record.as_ref())
+                .map(|(listed, record)| record.recovered_windows(listed).to_vec())
+                .unwrap_or_default();
+            AgyDetail {
+                number: (i + 1) as u32,
+                email: Some(a.email.clone()),
+                payload: record.map(|r| r.payload),
+                recovered_windows,
+            }
+        })
+        .collect()
 }
 
 fn binding(app: &AppDir) -> Option<String> {
@@ -103,22 +159,18 @@ fn account(
     if !record.email.trim().eq_ignore_ascii_case(email.trim()) {
         return no_data();
     }
-    let Ok(at) =
-        OffsetDateTime::from_unix_timestamp_nanos(i128::from(record.updated_at) * 1_000_000)
-    else {
-        return no_data();
+    let Some(at) = record.read_at() else { return no_data() };
+    let mut windows = export::summary_windows(&record.payload);
+    let recovered_windows: Vec<Window> = if windows.iter().any(|w| w.id == "gemini_5h") {
+        Vec::new()
+    } else {
+        export::gemini_model_session(&record.payload, at).into_iter().collect()
     };
-    let windows = record
-        .payload
-        .get("quota_summary")
-        .filter(|s| s.is_object())
-        .map(agy::quota_summary)
-        .unwrap_or_default();
+    windows.extend(recovered_windows.iter().cloned());
     if windows.is_empty() {
         return no_data();
     }
     let age = (now - at).as_seconds_f64().max(0.0).round();
-    let scopes = semantics::AGY_SCOPES.iter().filter_map(|s| scope(s, &windows, now)).collect();
     (
         AgyAccount {
             account: number,
@@ -126,7 +178,8 @@ fn account(
             status: if age <= FRESH_SECONDS { "fresh" } else { "stale" }.into(),
             age_seconds: Some(age),
             fetched_at: Some(iso(at)),
-            scopes,
+            recovered_windows,
+            ..AgyAccount::default()
         },
         windows,
     )

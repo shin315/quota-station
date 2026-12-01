@@ -44,11 +44,13 @@ pub fn add_detail(snapshot: &mut Snapshot) {
             number: 1,
             email: Some("lanpham.ultra@example.com".into()),
             payload: reading("agy-reading-1.json"),
+            recovered_windows: Vec::new(),
         },
         AgyDetail {
             number: 2,
             email: Some("lan.ultra2@example.com".into()),
             payload: reading("agy-reading-2.json"),
+            recovered_windows: Vec::new(),
         },
     ];
     detail::apply_agy(&mut snapshot.agy, &details, now);

@@ -21,9 +21,11 @@ use quota_station_core::antigravity::index::{self, AccountIndex, AccountSummary,
 use quota_station_core::antigravity::rotate::{self, Decision, Fresh, Schedule, Settings, World};
 use quota_station_core::antigravity::store::Keychain;
 use quota_station_core::antigravity::switch::{self, How, LogLine, Outcome};
-use quota_station_core::antigravity::{listing, watch};
+use quota_station_core::antigravity::{export, listing, watch};
 use quota_station_core::app_dir::AppDir;
-use quota_station_core::quota::{agy, Provider, ProviderId, Response};
+use quota_station_core::detail;
+use quota_station_core::quota::{agy, iso, Provider, ProviderId, Response, Window};
+use quota_station_core::snapshot::{LineKind, Snapshot};
 use time::OffsetDateTime;
 
 const EMAILS: [&str; 3] = ["one@example.com", "two@example.com", "three@example.com"];
@@ -322,6 +324,92 @@ fn status_lists_every_account_its_windows_and_the_one_in_use() {
     let (code, text, _) = call(&cli, &["status"]);
     assert_eq!(code, 0);
     assert!(text.lines().any(|l| l.starts_with("*  2  Gemini  60%")), "{text}");
+}
+
+#[test]
+fn status_recovers_gemini_when_the_authorized_summary_only_has_third_party_buckets() {
+    let (cli, _) = cli("agy-cli-model-quota", [96.0, 40.0, 10.0], 2);
+    let reset = iso(now() + time::Duration::hours(2));
+    export::write(&cli.app, EMAILS[0], None, model_quota(&reset), now_ms()).unwrap();
+
+    let (code, out, err) = call(&cli, &["status", "--json"]);
+    assert_eq!(code, 0, "{err}");
+    let view: serde_json::Value = serde_json::from_str(&out).unwrap();
+    let windows = view["accounts"][0]["windows"].as_array().unwrap();
+    let ids = windows.iter().map(|w| w["id"].as_str().unwrap()).collect::<Vec<_>>();
+    assert_eq!(ids, ["gemini_5h", "claude_gpt_5h", "claude_gpt_weekly"]);
+    assert_eq!(windows[0]["percentRemaining"], 83.0);
+    assert_eq!(windows[0]["resetsAt"], reset);
+    assert_eq!(windows[1]["percentRemaining"], 23.0);
+    assert_eq!(windows[2]["percentRemaining"], 11.0);
+    let (_, out, _) = call(&cli, &["status"]);
+    assert!(out.contains("83% (5h)"), "{out}");
+}
+
+fn model_quota(reset: &str) -> serde_json::Value {
+    let mut payload: serde_json::Value = serde_json::from_str(include_str!(
+        "fixtures/cloud-code/models-with-third-party-summary.json"
+    ))
+    .unwrap();
+    for model in payload["models"].as_object_mut().unwrap().values_mut() {
+        model["quotaInfo"]["resetTime"] = serde_json::json!(reset);
+    }
+    payload
+}
+
+#[test]
+fn only_the_account_matching_the_fresh_live_read_gets_its_weekly_window() {
+    let (cli, _) = cli("agy-live-gemini", [96.0, 40.0, 10.0], 2);
+    let at = now();
+    let reset = iso(at + time::Duration::hours(2));
+    let payload = model_quota(&reset);
+    let mut other = model_quota(&iso(at + time::Duration::seconds(18_002)));
+    for model in other["models"].as_object_mut().unwrap().values_mut() {
+        model["quotaInfo"]["remainingFraction"] = serde_json::json!(1);
+    }
+    export::write(&cli.app, EMAILS[0], None, payload, now_ms()).unwrap();
+    export::write(&cli.app, EMAILS[1], None, other.clone(), now_ms()).unwrap();
+    let mut row = Provider::fresh(
+        ProviderId::Agy,
+        vec![
+            Window::used("gemini_5h", "session", 17.0, Some(reset)),
+            Window::used("gemini_weekly", "weekly", 65.0, Some(iso(at + time::Duration::days(2)))),
+        ],
+        at,
+    );
+    listing::attach(&mut row, &cli.app, at);
+    let list = row.agy_accounts.as_ref().unwrap();
+    assert_eq!(list.active_basis.as_deref(), Some("reading"));
+    let report = Response::new(at, vec![row.clone()]);
+    let status = cli::status(&cli, &report, false, at);
+    assert_eq!(status.active, Some(1));
+    assert_eq!(status.accounts[0].windows[1].id, "gemini_weekly");
+    assert_eq!(status.accounts[0].windows[1].percent_remaining, Some(35.0));
+    assert_eq!(status.accounts[1].windows[0].id, "gemini_5h");
+    assert_eq!(status.accounts[1].windows[0].percent_remaining, Some(100.0));
+    assert!(status.accounts[1].windows.iter().all(|w| w.id != "gemini_weekly"));
+
+    let mut snapshot = Snapshot::build(None, Some(&report));
+    let details = listing::details(&cli.app, Some(&report));
+    detail::apply_agy(&mut snapshot.agy, &details, Some(at));
+    let lines = &snapshot.agy.accounts[0].windows;
+    assert_eq!((lines[0].kind, lines[0].percent), (LineKind::GeminiSession, Some(83.0)));
+    assert_eq!((lines[1].kind, lines[1].percent), (LineKind::GeminiWeek, Some(35.0)));
+    assert!(snapshot.agy.accounts[1].windows.iter().all(|w| w.kind != LineKind::GeminiWeek));
+    assert!(status.accounts[1].scopes.iter().all(|s| s.scope != "gemini"));
+
+    row.state.status = "stale".into();
+    listing::attach(&mut row, &cli.app, at);
+    let report = Response::new(at, vec![row]);
+    let status = cli::status(&cli, &report, false, at);
+    assert!(status.accounts[0].windows.iter().all(|w| w.id != "gemini_weekly"));
+
+    other["models"]["gemini-3-flash"]["quotaInfo"]["remainingFraction"] = serde_json::json!(0.7);
+    export::write(&cli.app, EMAILS[1], None, other, now_ms()).unwrap();
+    let (_, out, _) = call(&cli, &["status", "--json"]);
+    let view: serde_json::Value = serde_json::from_str(&out).unwrap();
+    let windows = view["accounts"][1]["windows"].as_array().unwrap();
+    assert!(windows.iter().all(|w| w["id"] != "gemini_5h"));
 }
 
 /// The fake, shared with the test that hands it to the commands.

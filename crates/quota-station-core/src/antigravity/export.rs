@@ -22,10 +22,13 @@
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use sha2::{Digest, Sha256};
+use time::{Duration, OffsetDateTime};
 
 use super::index;
 use crate::app_dir::AppDir;
+use crate::quota::{agy, iso, parse_iso, AgyAccount, Window};
 
 /// Under the app's `antigravity/` folder.
 pub const CACHE_DIR: [&str; 3] = ["cache", "quota_api_v1_desktop", "authorized"];
@@ -34,6 +37,51 @@ pub const CUSTOM_SOURCE: &str = "desktop";
 pub const VERSION: u8 = 1;
 /// A reading younger than this is used as it is.
 pub const TTL_MS: i64 = 60_000;
+
+/// The quota windows the authorized summary explicitly names.
+pub(super) fn summary_windows(payload: &Value) -> Vec<Window> {
+    payload.get("quota_summary").map(agy::quota_summary).unwrap_or_default()
+}
+
+/// Some authorized summaries only include the third-party buckets. The
+/// Gemini model quotas in the accompanying model response share the
+/// five-hour reset and remaining fraction reported by agy's quota summary.
+/// Require agreement across models and a reset within one session of the
+/// reading. Per-model quota carries no weekly limit.
+pub(super) fn gemini_model_session(payload: &Value, read_at: OffsetDateTime) -> Option<Window> {
+    let models = payload.get("models")?.as_object()?;
+    let mut readings = models.iter().filter(|(id, model)| {
+        id.starts_with("gemini-")
+            && !id.split('-').any(|part| part == "argon")
+            && model["modelProvider"].as_str() == Some("MODEL_PROVIDER_GOOGLE")
+            && model.get("quotaInfo").is_some()
+    });
+    let quota = |model: &Value| {
+        let quota = &model["quotaInfo"];
+        let left = quota["remainingFraction"].as_f64().filter(|f| (0.0..=1.0).contains(f))?;
+        let reset = parse_iso(quota["resetTime"].as_str()?)?;
+        Some((left, reset))
+    };
+    let first = quota(readings.next()?.1)?;
+    let second = quota(readings.next()?.1)?;
+    let (left, reset) = first;
+    let session = Duration::hours(5);
+    let until_reset = reset - read_at;
+    // The read's clock is taken before the requests. An unused session's
+    // reported reset can be five hours from the server's later clock.
+    let clock_slack = Duration::seconds(5);
+    if second != first
+        || until_reset <= Duration::ZERO
+        || until_reset > session + clock_slack
+        || !readings.all(|(_, model)| quota(model) == Some(first))
+    {
+        return None;
+    }
+    Some(
+        Window::used("gemini_5h", "session", (1.0 - left) * 100.0, Some(iso(reset)))
+            .seconds(session.as_seconds_f64()),
+    )
+}
 
 /// One account's last reading.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -50,6 +98,20 @@ pub struct Record {
 }
 
 impl Record {
+    pub(super) fn read_at(&self) -> Option<OffsetDateTime> {
+        OffsetDateTime::from_unix_timestamp_nanos(i128::from(self.updated_at) * 1_000_000).ok()
+    }
+
+    /// The list may predate a new cache write or a change in account order.
+    pub(super) fn recovered_windows<'a>(&self, account: &'a AgyAccount) -> &'a [Window] {
+        let listed_at = account.fetched_at.as_deref().and_then(parse_iso);
+        if listed_at.is_some() && listed_at == self.read_at() {
+            &account.recovered_windows
+        } else {
+            &[]
+        }
+    }
+
     /// Younger than [`TTL_MS`].
     pub fn fresh(&self, now_ms: i64) -> bool {
         now_ms - self.updated_at < TTL_MS

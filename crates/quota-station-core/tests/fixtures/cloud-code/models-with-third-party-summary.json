@@ -1,0 +1,23 @@
+{
+  "models": {
+    "gemini-3-flash": {
+      "modelProvider": "MODEL_PROVIDER_GOOGLE",
+      "quotaInfo": { "remainingFraction": 0.83, "resetTime": "2026-12-01T05:58:23Z" }
+    },
+    "gemini-4-hydrogen-sonar": {
+      "modelProvider": "MODEL_PROVIDER_GOOGLE",
+      "quotaInfo": { "remainingFraction": 0.83, "resetTime": "2026-12-01T05:58:23Z" }
+    }
+  },
+  "quota_summary": {
+    "groups": [
+      {
+        "displayName": "Claude and GPT models",
+        "buckets": [
+          { "bucketId": "3p-weekly", "window": "weekly", "remainingFraction": 0.11 },
+          { "bucketId": "3p-5h", "window": "5h", "remainingFraction": 0.23 }
+        ]
+      }
+    ]
+  }
+}
