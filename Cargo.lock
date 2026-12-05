@@ -3186,7 +3186,7 @@ dependencies = [
 
 [[package]]
 name = "quota-station"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "auto-launch",
  "block2",
@@ -3216,14 +3216,14 @@ dependencies = [
 
 [[package]]
 name = "quota-station-cli"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "quota-station-core",
 ]
 
 [[package]]
 name = "quota-station-core"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "base64 0.22.1",
  "filetime",
