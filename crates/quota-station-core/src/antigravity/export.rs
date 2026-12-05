@@ -52,7 +52,10 @@ pub(super) fn summary_windows(payload: &Value) -> Vec<Window> {
 /// must say it, so one model's number is never taken for the group's. The
 /// reset says which window it is: within five hours of the reading the
 /// five-hour window, later than that and within a week the weekly one (no
-/// shorter window resets that late). The other window is not reported.
+/// shorter window resets that late). The other window is not reported. In
+/// the last five hours of a week the reset alone cannot tell the week from
+/// the five hours: the week's number is then shown as the five hours, which
+/// it bounds anyway (neither can have more left than the week).
 pub(super) fn gemini_model_window(payload: &Value, read_at: OffsetDateTime) -> Option<Window> {
     let per_model = user_quota_readings(payload);
     let readings = if per_model.len() >= 2 { per_model } else { model_readings(payload) };
@@ -63,8 +66,9 @@ pub(super) fn gemini_model_window(payload: &Value, read_at: OffsetDateTime) -> O
     let (left, reset) = first;
     let until_reset = reset - read_at;
     // The read's clock is taken before the requests. An unused session's
-    // reported reset can be five hours from the server's later clock.
-    let clock_slack = Duration::seconds(5);
+    // reported reset can be five hours from the server's later clock, after
+    // a slow answer or a retried request.
+    let clock_slack = Duration::minutes(2);
     let (session, week) = (Duration::hours(5), Duration::days(7));
     let (id, kind, length) = if until_reset <= Duration::ZERO {
         return None;
@@ -129,13 +133,7 @@ fn model_readings(payload: &Value) -> Vec<(f64, OffsetDateTime)> {
         })
         .map(|(_, model)| &model["quotaInfo"])
         .collect();
-    let readings: Vec<_> = gemini
-        .iter()
-        .filter_map(|quota| {
-            let left = quota["remainingFraction"].as_f64().filter(|f| (0.0..=1.0).contains(f))?;
-            Some((left, parse_iso(quota["resetTime"].as_str()?)?))
-        })
-        .collect();
+    let readings: Vec<_> = gemini.iter().filter_map(|quota| fraction_and_reset(quota)).collect();
     if readings.len() == gemini.len() {
         readings
     } else {

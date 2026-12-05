@@ -254,8 +254,9 @@ feature (see [`THIRD_PARTY.md`](../THIRD_PARTY.md)). Without it the `Antigravity
   window is shown on its own; automatic switching uses Gemini only with both.
   The plan: `loadCodeAssist`'s `paidTier` (`g1-pro-tier`, `g1-ultra-tier`)
   shows as `Pro` or `Ultra` beside the account. It is asked with a quota read
-  when the plan is over an hour old (a failure then keeps the last plan and
-  the read goes on) and kept in `antigravity/plans.json` (the tier's id and
+  when the plan was last asked for over an hour ago (a failure then keeps
+  the last plan, is not retried within the hour, and the read goes on) and
+  kept in `antigravity/plans.json` (the tier's id and
   name and when it was read, by account id; no email, no token). A plan not
   read, or a tier the app does not know, shows no badge.
   The pace: the account in use with each of the

@@ -7,8 +7,10 @@
 //! and no token is in the file, only the app's account ids.
 //!
 //! The quota read asks `loadCodeAssist` again when the plan is older than
-//! [`MAX_AGE_MS`] ([`super::quota::read_account`]); a plan that could not be
-//! read is not kept, so the windows show no plan rather than a guess.
+//! [`MAX_AGE_MS`] ([`super::quota::read_account`]). An account whose plan
+//! was never read shows none rather than a guess. A failed ask keeps the
+//! last plan and is not repeated within the hour ([`tried`]), so a
+//! throttling Google is asked for the plan once an hour at most.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -68,44 +70,66 @@ pub fn path(app: &AppDir) -> PathBuf {
     index::dir(app).join(FILE)
 }
 
-fn load_file(app: &AppDir) -> File {
-    app.read_to_string(&path(app))
-        .ok()
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default()
+/// The file as it is: empty when there is none, or when what is there is
+/// not a plans file (it is written anew). An error when it cannot be read,
+/// so a write does not drop the other accounts' plans.
+fn load_file(app: &AppDir) -> std::io::Result<File> {
+    match app.read_to_string(&path(app)) {
+        Ok(text) => Ok(serde_json::from_str(&text).unwrap_or_default()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(File::default()),
+        Err(e) => Err(e),
+    }
+}
+
+fn store(app: &AppDir, file: &File) -> std::io::Result<()> {
+    let text = serde_json::to_string_pretty(file).map_err(std::io::Error::other)?;
+    app.write_private(&path(app), &text)
 }
 
 /// Every account's plan, by the app's account id.
 pub fn load(app: &AppDir) -> BTreeMap<String, Plan> {
-    load_file(app).accounts
+    load_file(app).unwrap_or_default().accounts
 }
 
-/// The account has no plan read within [`MAX_AGE_MS`] of `now_ms`.
+/// The account's plan was not asked for within [`MAX_AGE_MS`] of `now_ms`.
 pub fn due(app: &AppDir, id: &str, now_ms: i64) -> bool {
-    load(app).get(id).is_none_or(|p| now_ms - p.read_at >= MAX_AGE_MS || now_ms < p.read_at)
+    load(app)
+        .get(id)
+        .is_none_or(|p| now_ms < p.read_at || now_ms.saturating_sub(p.read_at) >= MAX_AGE_MS)
 }
 
 /// Keeps what `loadCodeAssist` named for the account at `now_ms`.
 pub fn save(app: &AppDir, id: &str, tier: Option<&PaidTier>, now_ms: i64) -> std::io::Result<()> {
-    let mut file = load_file(app);
+    let mut file = load_file(app)?;
     let plan = Plan {
         tier: tier.map(|t| t.id.clone()),
         name: tier.and_then(|t| t.name.clone()),
         read_at: now_ms,
     };
     file.accounts.insert(id.to_string(), plan);
-    let text = serde_json::to_string_pretty(&file).map_err(std::io::Error::other)?;
-    app.write_private(&path(app), &text)
+    store(app, &file)
+}
+
+/// `loadCodeAssist` did not answer for the plan at `now_ms`: the last plan
+/// stays, and it is not asked for again within [`MAX_AGE_MS`].
+pub fn tried(app: &AppDir, id: &str, now_ms: i64) -> std::io::Result<()> {
+    let mut file = load_file(app)?;
+    let plan = file.accounts.entry(id.to_string()).or_insert(Plan {
+        tier: None,
+        name: None,
+        read_at: now_ms,
+    });
+    plan.read_at = now_ms;
+    store(app, &file)
 }
 
 /// Forgets the account's plan, at logout.
 pub fn remove(app: &AppDir, id: &str) -> std::io::Result<()> {
-    let mut file = load_file(app);
+    let mut file = load_file(app)?;
     if file.accounts.remove(id).is_none() {
         return Ok(());
     }
-    let text = serde_json::to_string_pretty(&file).map_err(std::io::Error::other)?;
-    app.write_private(&path(app), &text)
+    store(app, &file)
 }
 
 #[cfg(test)]
@@ -138,9 +162,20 @@ mod tests {
         assert!(!due(&app, "a", 1_000 + MAX_AGE_MS - 1));
         assert!(due(&app, "a", 1_000 + MAX_AGE_MS));
         assert!(due(&app, "a", 999), "a clock set back reads it again");
+        tried(&app, "a", 5_000).unwrap();
+        assert_eq!(load(&app)["a"].badge(), Some("ultra"), "a failed ask keeps the plan");
+        assert!(!due(&app, "a", 5_000 + MAX_AGE_MS - 1), "and is not repeated within the hour");
+        tried(&app, "c", 5_000).unwrap();
+        assert_eq!(load(&app)["c"].badge(), None);
+        assert!(!due(&app, "c", 5_001));
         remove(&app, "a").unwrap();
         assert!(!load(&app).contains_key("a"));
         assert!(load(&app).contains_key("b"));
+        let far_past = Plan { tier: None, name: None, read_at: i64::MIN };
+        let text = serde_json::to_string(&File { accounts: [("d".to_string(), far_past)].into() })
+            .unwrap();
+        std::fs::write(path(&app), text).unwrap();
+        assert!(due(&app, "d", i64::MAX), "no overflow");
         let text = std::fs::read_to_string(path(&app)).unwrap();
         assert!(!text.contains('@'), "no email in the file");
         let _ = std::fs::remove_dir_all(&root);

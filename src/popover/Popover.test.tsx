@@ -439,6 +439,17 @@ describe('popover', () => {
     expect(fake.api.openWindow).toHaveBeenCalledWith('claude');
   });
 
+  it('the Antigravity account in use shows its plan, and a window Google does not report says so', async () => {
+    const m = fixtureModel('fresh');
+    const a = m.snapshot.agy.accounts.find((x) => x.active)!;
+    a.plan = 'ultra';
+    a.windows = a.windows.filter((w) => w.kind !== 'geminiWeek');
+    await open(m);
+    const card = inUse('Antigravity');
+    expect(within(card).getByTitle('Gói Google AI Ultra').textContent).toBe('Ultra');
+    expect(within(card).getByText('Google không báo')).toBeTruthy();
+  });
+
   it('speaks English when the setting says so', async () => {
     await open(fixtureModel('fresh', { language: 'en' }));
     expect(within(inUse('Claude')).getByText('In use')).toBeTruthy();

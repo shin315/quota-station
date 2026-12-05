@@ -20,7 +20,8 @@
 //! failed `loadCodeAssist` the token needs ends the read like a failed quota
 //! call: the last reading stays with its age, and a 429 or a 5xx backs the
 //! account off, so a struggling Google is not asked again every minute. One
-//! asked only for the plan leaves the last plan as it was and reads the quota.
+//! asked only for the plan leaves the last plan as it was, is not asked
+//! again within the hour, and reads the quota.
 
 use super::client::ClientStatus;
 use super::cloud_code::{self, CloudCode, CloudCodeError, Context, Hosts};
@@ -236,8 +237,11 @@ pub fn read_account(deps: &Deps, id: &str, now_ms: i64) -> ReadResult {
                 let _ = plan::save(app, id, info.paid_tier.as_ref(), now_ms);
             }
             Err(e) if needs_project => return Err(refused(app, id, now, e)),
-            // Asked for the plan only: the last plan stays, the quota is read.
-            Err(_) => {}
+            // Asked for the plan only: the last plan stays, the quota is read,
+            // and the plan is not asked for again within the hour.
+            Err(_) => {
+                let _ = plan::tried(app, id, now_ms);
+            }
         }
     }
 

@@ -97,13 +97,17 @@ fn the_plan_is_read_with_the_quota_kept_beside_it_and_read_again_after_an_hour()
     assert_eq!(ends(&google), [LOAD_CODE_ASSIST, MODELS, SUMMARY, USER_QUOTA]);
     assert_eq!(listed_plan(&home.app).as_deref(), Some("pro"));
 
-    // A plan Google does not answer for leaves the last one and reads the quota.
+    // A plan Google does not answer for leaves the last one, reads the
+    // quota, and is not asked for again within the hour.
     google.clear();
     google.set(|s| s.load_code_assist = (503, "{}".into()));
     assert_eq!(read(&home, &google, &id, NOW_MS + 3 * HOUR), Ok(Outcome::Read));
     assert_eq!(ends(&google), [LOAD_CODE_ASSIST, MODELS, SUMMARY, USER_QUOTA]);
     assert_eq!(listed_plan(&home.app).as_deref(), Some("pro"));
-    assert_eq!(plan::load(&home.app)[&id].read_at, NOW_MS + HOUR);
+    assert_eq!(plan::load(&home.app)[&id].read_at, NOW_MS + 3 * HOUR);
+    google.clear();
+    read(&home, &google, &id, NOW_MS + 3 * HOUR + 2 * MIN).unwrap();
+    assert_eq!(ends(&google), [MODELS, SUMMARY, USER_QUOTA]);
 
     // A paid tier the app does not know, or none, shows no plan.
     google.set(|s| s.load_code_assist = (200, r#"{"currentTier":{"id":"free-tier"}}"#.into()));
@@ -229,6 +233,9 @@ fn a_reset_within_five_hours_is_the_session_and_a_later_one_the_week() {
     let far = iso(at + Duration::days(9));
     let odd = third_party_only(json!([flash(Some(0.5), &far), sonar(Some(0.5), &far)]));
     assert!(gemini_lines(&section("agy-pq-far", odd, at)).is_empty());
+    let past = iso(at - Duration::minutes(1));
+    let gone = third_party_only(json!([flash(Some(0.5), &past), sonar(Some(0.5), &past)]));
+    assert!(gemini_lines(&section("agy-pq-past", gone, at)).is_empty());
 
     // Gemini Argon and other models do not count.
     let argon = gemini("gemini-argon-pro", Some(0.2), &soon);

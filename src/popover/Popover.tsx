@@ -110,7 +110,7 @@ function WindowRow({ cell, label, cols = 'base', dim, loading }: { cell: CellVie
         <>
           <Meter percent={cell.used} tone={tone} className="m-0 h-(--meter-h-s)" />
           <b className={cn('text-right', cell.used == null ? 'font-reg text-ink3' : 'font-semi text-ink', toneInk(tone), dim && 'text-ink3')}>{cell.text}</b>
-          <span className={cn('truncate', (cell.used == null || dim) && 'text-ink3')}>{cell.used == null ? '' : cell.reset}</span>
+          <span className={cn('truncate', (cell.used == null || dim) && 'text-ink3')}>{cell.used == null ? (cell.note ?? '') : cell.reset}</span>
         </>
       )}
     </span>
