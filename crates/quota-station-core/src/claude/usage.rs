@@ -221,6 +221,10 @@ pub struct Row {
     /// still has its refresh token and is not past that date.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub live_dead: bool,
+    /// The plan the login read last says it is on ([`plan_of`]): `pro`,
+    /// `max`, `team` or `enterprise`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<String>,
 }
 
 impl Row {
@@ -385,6 +389,15 @@ fn refresh(endpoints: &Endpoints, credential: &str, now_ms: i64) -> Result<Strin
     Ok(serde_json::to_string(&data).expect("serializes"))
 }
 
+/// The plan Claude Code wrote into the login when it signed in
+/// (`claudeAiOauth.subscriptionType`): `pro`, `max`, `team` or
+/// `enterprise`; none for any other word, or none (a setup-token).
+pub fn plan_of(credential: &str) -> Option<String> {
+    let data: Value = serde_json::from_str(credential).ok()?;
+    let kind = data.pointer("/claudeAiOauth/subscriptionType")?.as_str()?.trim().to_lowercase();
+    ["pro", "max", "team", "enterprise"].contains(&kind.as_str()).then_some(kind)
+}
+
 fn access_token(credential: &str) -> Option<String> {
     cc::oauth_part(credential)?
         .get("accessToken")?
@@ -422,6 +435,10 @@ pub struct Pass {
     /// Accounts whose read failed now, with the error kind.
     pub failed: Vec<(u32, String)>,
 }
+
+/// One account read: its slot, the reading or the failure, when Claude
+/// Code's own login expired if it had, and the plan the login says.
+type Done = (u32, Result<Reading, Failure>, Option<f64>, Option<String>);
 
 /// Reads every account whose reading is due: older than
 /// [`REUSE_SECONDS`], not backing off, not already being read by another
@@ -465,24 +482,30 @@ pub fn read_due(store: &Store, endpoints: &Endpoints, force: bool, may_refresh: 
         }
     }
 
-    let mut results: Vec<(u32, Result<Reading, Failure>, Option<f64>)> = Vec::new();
+    let mut results: Vec<Done> = Vec::new();
     for (i, account) in due.iter().enumerate() {
         if i > 0 {
             std::thread::sleep(STAGGER);
         }
+        let mut plan = None;
         let (result, expired_at) = if Some(account.slot) == active {
-            read_active(store, endpoints)
+            read_active(store, endpoints, &mut plan)
         } else {
-            (read_stored(store, endpoints, account.slot, account.kind, may_refresh), None)
+            let read = read_stored(store, endpoints, account.slot, account.kind, may_refresh);
+            let read = read.map(|(reading, p)| {
+                plan = p;
+                reading
+            });
+            (read, None)
         };
-        results.push((account.slot, result, expired_at));
+        results.push((account.slot, result, expired_at, plan));
     }
 
     let mut pass = Pass::default();
     let Ok(_app) = AppLock::take(&store.paths) else { return pass };
     let mut cache = load(store);
     let now = super::epoch(OffsetDateTime::now_utc());
-    for (slot, result, expired_at) in results {
+    for (slot, result, expired_at, plan) in results {
         let Some(row) = cache.accounts.get_mut(&slot.to_string()) else { continue };
         row.claim_until = None;
         // A login read dead before a new sign-in landed is not marked dead
@@ -506,6 +529,7 @@ pub fn read_due(store: &Store, endpoints: &Endpoints, force: bool, may_refresh: 
         match result {
             Ok(reading) => {
                 row.last_good = Some(reading);
+                row.plan = plan;
                 row.fetched_at = Some(now);
                 row.failures = 0;
                 row.last_error = None;
@@ -534,7 +558,11 @@ pub fn read_due(store: &Store, endpoints: &Endpoints, force: bool, may_refresh: 
 
 /// The account Claude Code is on, with its live token, read-only. With the
 /// failure, when Claude Code's login expired (Unix seconds) if it had.
-fn read_active(store: &Store, endpoints: &Endpoints) -> (Result<Reading, Failure>, Option<f64>) {
+fn read_active(
+    store: &Store,
+    endpoints: &Endpoints,
+    plan: &mut Option<String>,
+) -> (Result<Reading, Failure>, Option<f64>) {
     let credential = match cc::read_credential(&store.paths, &*store.security) {
         Ok(Some(c)) => c,
         Ok(None) => {
@@ -567,18 +595,20 @@ fn read_active(store: &Store, endpoints: &Endpoints) -> (Result<Reading, Failure
     let Some(token) = access_token(&credential) else {
         return (Err(Failure { kind: "no-access-token".into(), retry_after: None }), None);
     };
+    *plan = plan_of(&credential);
     (fetch_usage(endpoints, &token), None)
 }
 
 /// Another account, with the app's copy of its login, refreshed first when
-/// it is about to expire, and once more after a 401.
+/// it is about to expire, and once more after a 401; with the plan the
+/// login says it is on.
 fn read_stored(
     store: &Store,
     endpoints: &Endpoints,
     slot: u32,
     kind: Kind,
     may_refresh: bool,
-) -> Result<Reading, Failure> {
+) -> Result<(Reading, Option<String>), Failure> {
     let keychain = |_| Failure { kind: "keychain_unavailable".into(), retry_after: None };
     let credential = {
         let _app = AppLock::take(&store.paths)
@@ -598,14 +628,15 @@ fn read_stored(
     };
     let token = access_token(&credential)
         .ok_or(Failure { kind: "no-access-token".into(), retry_after: None })?;
+    let plan = plan_of(&credential);
     match fetch_usage(endpoints, &token) {
         Err(f) if f.kind == "http-401" && kind == Kind::Login && may_refresh => {
             let fresh = refresh_stored(store, endpoints, slot, &credential)?;
             let token = access_token(&fresh)
                 .ok_or(Failure { kind: "no-access-token".into(), retry_after: None })?;
-            fetch_usage(endpoints, &token)
+            fetch_usage(endpoints, &token).map(|reading| (reading, plan_of(&fresh)))
         }
-        other => other,
+        other => other.map(|reading| (reading, plan)),
     }
 }
 
@@ -680,6 +711,20 @@ mod tests {
         assert_eq!(r.fable().map(|f| f.pct), Some(11.0));
         assert_eq!(r.scoped.len(), 1);
         assert_eq!(parse(&json!({})), None);
+    }
+
+    #[test]
+    fn the_plan_is_the_one_claude_code_wrote_into_the_login() {
+        let login = |kind: &str| {
+            json!({"claudeAiOauth": {"accessToken": "x", "subscriptionType": kind}}).to_string()
+        };
+        assert_eq!(plan_of(&login("max")).as_deref(), Some("max"));
+        assert_eq!(plan_of(&login("Team")).as_deref(), Some("team"));
+        assert_eq!(plan_of(&login("pro")).as_deref(), Some("pro"));
+        assert_eq!(plan_of(&login("enterprise")).as_deref(), Some("enterprise"));
+        assert_eq!(plan_of(&login("free")), None);
+        assert_eq!(plan_of(r#"{"claudeAiOauth":{"accessToken":"x"}}"#), None);
+        assert_eq!(plan_of("sk-ant-oat01-setup-token"), None);
     }
 
     #[test]

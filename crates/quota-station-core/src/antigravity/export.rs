@@ -9,7 +9,8 @@
 //! `antigravity/cache/quota_api_v1_desktop/authorized/`, named by the
 //! SHA-256 of the email (trimmed, lower case), holding Google's
 //! `fetchAvailableModels` answer with the `retrieveUserQuotaSummary` answer
-//! under `quota_summary`. With the account index beside it, the Antigravity
+//! under `quota_summary` and, when it came, the `retrieveUserQuota` answer
+//! under `user_quota`. With the account index beside it, the Antigravity
 //! row lists these accounts ([`super::listing`]).
 //!
 //! Files go through the folder guard (mode 600 in a mode 700 folder,
@@ -43,44 +44,103 @@ pub(super) fn summary_windows(payload: &Value) -> Vec<Window> {
     payload.get("quota_summary").map(agy::quota_summary).unwrap_or_default()
 }
 
-/// Some authorized summaries only include the third-party buckets. The
-/// Gemini model quotas in the accompanying model response share the
-/// five-hour reset and remaining fraction reported by agy's quota summary.
-/// Require agreement across models and a reset within one session of the
-/// reading. Per-model quota carries no weekly limit.
-pub(super) fn gemini_model_session(payload: &Value, read_at: OffsetDateTime) -> Option<Window> {
-    let models = payload.get("models")?.as_object()?;
-    let mut readings = models.iter().filter(|(id, model)| {
-        id.starts_with("gemini-")
-            && !id.split('-').any(|part| part == "argon")
-            && model["modelProvider"].as_str() == Some("MODEL_PROVIDER_GOOGLE")
-            && model.get("quotaInfo").is_some()
-    });
-    let quota = |model: &Value| {
-        let quota = &model["quotaInfo"];
-        let left = quota["remainingFraction"].as_f64().filter(|f| (0.0..=1.0).contains(f))?;
-        let reset = parse_iso(quota["resetTime"].as_str()?)?;
-        Some((left, reset))
-    };
-    let first = quota(readings.next()?.1)?;
-    let second = quota(readings.next()?.1)?;
+/// Google's summary names only the Claude/GPT buckets for some accounts.
+/// Each Gemini model's own quota then says how much of one Gemini window is
+/// left: `retrieveUserQuota`'s buckets under `user_quota` (every Gemini model
+/// of the account), else the models answer's `quotaInfo`. Every Gemini model
+/// (Argon apart) must agree on the fraction and the reset, and at least two
+/// must say it, so one model's number is never taken for the group's. The
+/// reset says which window it is: within five hours of the reading the
+/// five-hour window, later than that and within a week the weekly one (no
+/// shorter window resets that late). The other window is not reported.
+pub(super) fn gemini_model_window(payload: &Value, read_at: OffsetDateTime) -> Option<Window> {
+    let per_model = user_quota_readings(payload);
+    let readings = if per_model.len() >= 2 { per_model } else { model_readings(payload) };
+    let (&first, rest) = readings.split_first()?;
+    if rest.is_empty() || rest.iter().any(|r| *r != first) {
+        return None;
+    }
     let (left, reset) = first;
-    let session = Duration::hours(5);
     let until_reset = reset - read_at;
     // The read's clock is taken before the requests. An unused session's
     // reported reset can be five hours from the server's later clock.
     let clock_slack = Duration::seconds(5);
-    if second != first
-        || until_reset <= Duration::ZERO
-        || until_reset > session + clock_slack
-        || !readings.all(|(_, model)| quota(model) == Some(first))
-    {
+    let (session, week) = (Duration::hours(5), Duration::days(7));
+    let (id, kind, length) = if until_reset <= Duration::ZERO {
         return None;
-    }
+    } else if until_reset <= session + clock_slack {
+        ("gemini_5h", "session", session)
+    } else if until_reset <= week + clock_slack {
+        ("gemini_weekly", "weekly", week)
+    } else {
+        return None;
+    };
     Some(
-        Window::used("gemini_5h", "session", (1.0 - left) * 100.0, Some(iso(reset)))
-            .seconds(session.as_seconds_f64()),
+        Window::used(id, kind, (1.0 - left) * 100.0, Some(iso(reset)))
+            .seconds(length.as_seconds_f64()),
     )
+}
+
+/// A Gemini model of the account, by its id: not Gemini Argon, which has
+/// its own quota.
+fn gemini_model(id: &str) -> bool {
+    id.starts_with("gemini-") && !id.split('-').any(|part| part == "argon")
+}
+
+/// The fraction left and the reset of a quota object. Google leaves out a
+/// fraction of zero: a reset with no fraction is a used-up window.
+fn fraction_and_reset(quota: &Value) -> Option<(f64, OffsetDateTime)> {
+    let reset = parse_iso(quota["resetTime"].as_str()?)?;
+    let left = match quota.get("remainingFraction") {
+        Some(f) => f.as_f64().filter(|f| (0.0..=1.0).contains(f))?,
+        None => 0.0,
+    };
+    Some((left, reset))
+}
+
+/// `retrieveUserQuota`'s Gemini buckets; one without a reading spoils the
+/// agreement.
+fn user_quota_readings(payload: &Value) -> Vec<(f64, OffsetDateTime)> {
+    let Some(buckets) = payload.pointer("/user_quota/buckets").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    let gemini: Vec<&Value> =
+        buckets.iter().filter(|b| b["modelId"].as_str().is_some_and(gemini_model)).collect();
+    let readings: Vec<_> = gemini.iter().filter_map(|b| fraction_and_reset(b)).collect();
+    if readings.len() == gemini.len() {
+        readings
+    } else {
+        Vec::new()
+    }
+}
+
+/// The models answer's Gemini models with a quota; one without a reading
+/// spoils the agreement.
+fn model_readings(payload: &Value) -> Vec<(f64, OffsetDateTime)> {
+    let Some(models) = payload.get("models").and_then(Value::as_object) else {
+        return Vec::new();
+    };
+    let gemini: Vec<&Value> = models
+        .iter()
+        .filter(|(id, model)| {
+            gemini_model(id)
+                && model["modelProvider"].as_str() == Some("MODEL_PROVIDER_GOOGLE")
+                && model.get("quotaInfo").is_some()
+        })
+        .map(|(_, model)| &model["quotaInfo"])
+        .collect();
+    let readings: Vec<_> = gemini
+        .iter()
+        .filter_map(|quota| {
+            let left = quota["remainingFraction"].as_f64().filter(|f| (0.0..=1.0).contains(f))?;
+            Some((left, parse_iso(quota["resetTime"].as_str()?)?))
+        })
+        .collect();
+    if readings.len() == gemini.len() {
+        readings
+    } else {
+        Vec::new()
+    }
 }
 
 /// One account's last reading.

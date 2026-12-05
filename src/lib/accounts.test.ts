@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { FIXTURE_NOW } from '../fixtures/models';
-import { agyNames, cellOf, claudeNames, emailNames, tightest, usedOf, usedTone } from './accounts';
+import { agyCells, agyNames, cellOf, claudeNames, emailNames, planChip, tightest, usedOf, usedTone } from './accounts';
 import type { Account, Line } from './model';
 
 const line = (over: Partial<Line> = {}): Line => ({ kind: 'session', percent: 62, resetsAt: null, pending: false, atLeast: false, ...over });
@@ -112,5 +112,31 @@ describe('account names', () => {
   it('Antigravity with roles: the email, else Ultra N', () => {
     const names = agyNames([{ number: 1, email: 'lanpham.ultra@example.com' }, { number: 2, email: 'lan.ultra2@example.com' }, { number: 3 }], true);
     expect([...names.values()].map((n) => n.name)).toEqual(['lanpham.ultra', 'lan.ultra2', 'Ultra 3']);
+  });
+});
+
+describe('plans and windows Google does not report', () => {
+  it('a plan read is a badge beside the name, with the full plan name; no plan, no badge', () => {
+    expect(planChip('g', 'ultra')).toEqual({ t: 'Ultra', k: 'tag', title: 'Gói Google AI Ultra' });
+    expect(planChip('g', 'pro')?.title).toBe('Gói Google AI Pro');
+    expect(planChip('c', 'max')).toEqual({ t: 'Max', k: 'tag', title: 'Gói Claude Max' });
+    expect(planChip('c', 'team')?.t).toBe('Team');
+    expect(planChip('c', undefined)).toBeNull();
+    expect(planChip('g', 'free' as Account['plan'])).toBeNull();
+  });
+
+  it('an Antigravity window with no number says Google does not report it; a 0 % left window keeps its number', () => {
+    const now = new Date(FIXTURE_NOW);
+    const a = account(1, {
+      windows: [line({ kind: 'geminiSession', percent: 0 }), line({ kind: 'claudeGptSession', percent: 40 }), line({ kind: 'claudeGptWeek', percent: 70 })],
+    });
+    const [g5, gw, c5] = agyCells(a, now);
+    expect(g5.none).toBeFalsy();
+    expect(g5.used).toBe(100);
+    expect(g5.note).toBeUndefined();
+    expect(gw.none).toBe(true);
+    expect(gw.note).toBe('Google không báo');
+    expect(gw.title).toBe('Google không báo hạn mức này cho tài khoản này');
+    expect(c5.note).toBeUndefined();
   });
 });

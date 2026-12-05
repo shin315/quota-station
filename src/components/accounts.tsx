@@ -24,12 +24,15 @@ export function IdMark({ id, className }: { id: string; className?: string }) {
  * Where an account's name is shown: its name, a sub-line, and chips.
  * `card`: on a popover card, where the chips go to the right.
  */
-export function AccountName(props: { name: string; sub: string; full: string; chips?: ChipView[]; card?: boolean }) {
+export function AccountName(props: { name: string; sub: string; full: string; chips?: ChipView[]; plan?: ChipView | null; card?: boolean }) {
   return (
     <span className="an grid min-w-0 gap-px">
-      <b className="overflow-hidden text-body font-semi text-ellipsis whitespace-nowrap" title={props.full || undefined}>
-        {props.name}
-      </b>
+      <span className="flex min-w-0 items-center gap-1.5">
+        <b className="overflow-hidden text-body font-semi text-ellipsis whitespace-nowrap" title={props.full || undefined}>
+          {props.name}
+        </b>
+        {props.plan ? <Chip chip={props.plan} className="flex-none" /> : null}
+      </span>
       {props.sub || props.chips?.length ? (
         <small className={cn('flex min-w-0 items-center gap-[5px] overflow-hidden whitespace-nowrap text-xs text-ink2 @max-[640px]/main:flex-wrap', props.card && 'text-ellipsis')}>
           {/* One line: "Cá nhân · 08–23" never breaks inside its value. */}
@@ -66,6 +69,7 @@ export function WindowCell({ cell, dim, tight }: { cell: CellView; dim?: boolean
       <span className="wc min-w-0 leading-[1.15] tabular-nums" title={cell.title}>
         <CellName label={cell.label} />
         <b className="block text-sm font-reg text-ink3">—</b>
+        {cell.note ? <small className={cn('block overflow-hidden text-ellipsis whitespace-nowrap text-ink3', tight ? 'text-cap' : 'text-xs')}>{cell.note}</small> : null}
       </span>
     );
   }

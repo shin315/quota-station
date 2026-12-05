@@ -3,7 +3,7 @@
 
 //! Fakes for the Antigravity tests: a local Google (the consent page,
 //! `/token`, `/userinfo`, and Cloud Code's `loadCodeAssist`,
-//! `fetchAvailableModels` and `retrieveUserQuotaSummary` under `/daily` and
+//! `fetchAvailableModels`, `retrieveUserQuotaSummary` and `retrieveUserQuota` under `/daily` and
 //! `/prod`), a browser that records the URL it is asked to open and follows
 //! Google's redirect to the app's callback, and a `security` that records
 //! its arguments and keeps items in a folder (on Windows, a store kept in
@@ -62,6 +62,8 @@ pub struct Script {
     pub load_code_assist: (u16, String),
     pub models: (u16, String),
     pub summary: (u16, String),
+    /// `retrieveUserQuota`: each model's quota.
+    pub user_quota: (u16, String),
     /// Answers given before the ones above, each once, in order for each
     /// call: the end of the path (`v1internal:fetchAvailableModels`), the
     /// status, the body.
@@ -78,6 +80,7 @@ pub fn cloud_code(name: &str) -> String {
 pub const LOAD_CODE_ASSIST: &str = "v1internal:loadCodeAssist";
 pub const MODELS: &str = "v1internal:fetchAvailableModels";
 pub const SUMMARY: &str = "v1internal:retrieveUserQuotaSummary";
+pub const USER_QUOTA: &str = "v1internal:retrieveUserQuota";
 
 pub fn token_body(access: &str, refresh: Option<&str>) -> String {
     let refresh = refresh.map(|r| format!(r#","refresh_token":"{r}""#)).unwrap_or_default();
@@ -102,6 +105,7 @@ impl Default for Script {
             load_code_assist: (200, cloud_code("load-code-assist")),
             models: (200, cloud_code("fetch-available-models")),
             summary: (200, cloud_code("retrieve-user-quota-summary")),
+            user_quota: (200, cloud_code("retrieve-user-quota")),
             queue: Vec::new(),
             delay: Duration::ZERO,
         }
@@ -257,6 +261,7 @@ fn serve(
                 None if request.path.ends_with(LOAD_CODE_ASSIST) => script.load_code_assist.clone(),
                 None if request.path.ends_with(MODELS) => script.models.clone(),
                 None if request.path.ends_with(SUMMARY) => script.summary.clone(),
+                None if request.path.ends_with(USER_QUOTA) => script.user_quota.clone(),
                 None => (404, r#"{"error":{"code":404,"message":"not found"}}"#.into()),
             };
             (script.delay, reply)

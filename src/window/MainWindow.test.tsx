@@ -588,4 +588,13 @@ describe('switching Claude from the main window', () => {
       expect((b as HTMLButtonElement).disabled).toBe(true);
     }
   });
+
+  it('an account\'s plan is a badge beside its name; an account with no plan read has none', async () => {
+    const m = fixtureModel('fresh');
+    m.snapshot.agy.accounts[0].plan = 'ultra';
+    await open(m, 'agy');
+    const [first, ...rest] = within(screen.getByRole('list', { name: 'Antigravity' })).getAllByRole('listitem');
+    expect(within(first).getByTitle('Gói Google AI Ultra').textContent).toBe('Ultra');
+    for (const row of rest) expect(within(row).queryByTitle(/^Gói /)).toBeNull();
+  });
 });

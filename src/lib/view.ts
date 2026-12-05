@@ -6,7 +6,7 @@
 // clock give the same view, so Vitest covers every state without a window.
 // Copy follows the approved prototype (Hướng 1 · Kính macOS, bước 0.7).
 
-import { agyCells, agyGroups, agyNames, cellOf, claudeAliases, claudeCells, claudeNames, isGemini, rolesOf, tightest, WARN_USED, type AccountName, type CellView, type UsedTone } from './accounts';
+import { agyCells, agyGroups, agyNames, cellOf, claudeAliases, claudeCells, claudeNames, isGemini, planChip, rolesOf, tightest, WARN_USED, type AccountName, type CellView, type UsedTone } from './accounts';
 import { age, clock, secondsSince } from './format';
 import { mac, onWindows, t } from './i18n';
 import type { Account, AgyLogin, LineKind, MenubarWindow, Model, Section } from './model';
@@ -157,6 +157,8 @@ export interface CardView {
   dim: boolean;
   /** Chips such as how fresh the numbers are, never `đang dùng` (the card and the table draw that themselves). */
   chips: ChipView[];
+  /** The plan's badge beside the name (`Ultra`, `Max`, `Team`); null when the plan was not read. */
+  plan: ChipView | null;
   /** 5 giờ · Tuần · Fable, or Antigravity's four windows. */
   cells: CellView[];
   /**
@@ -344,6 +346,7 @@ function cardView(a: Account, kind: 'c' | 'g', names: AccountName, ctx: CardCont
   if (relogin) chips.push({ t: t('cần đăng nhập lại', 'sign in again'), k: '' });
   if (kind === 'c' && a.active && ctx.liveExpired === a.number) chips.push({ t: t('đăng nhập Claude Code hết hạn', 'Claude Code sign-in expired'), k: 'bad', title: liveExpiredText() });
   const switchable = listed && a.number > 0 && !a.active && !off;
+  const plan = planChip(kind, a.plan);
   let resting = false;
   resting = !!a.disabled || a.membership === 'out' || a.membership === 'ended';
   return {
@@ -356,11 +359,13 @@ function cardView(a: Account, kind: 'c' | 'g', names: AccountName, ctx: CardCont
     active: a.active,
     dim: a.reading === 'stale',
     chips,
+    plan,
     cells,
     rows: shortRows(kind, cells),
     tight: tightest(cells),
     label:
       names.name +
+      (plan ? ', ' + plan.t : '') +
       (names.sub ? ', ' + names.sub : '') +
       (a.active ? t(', đang dùng', ', in use') : '') +
       '. ' +

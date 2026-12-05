@@ -15,10 +15,12 @@
 //!
 //! As few calls as possible: a reading younger than a minute is used before any
 //! call is made, and `loadCodeAssist` is asked only while the token has no
-//! project or no GCP ToS mark: after a login, or when Google gave none. A
-//! failed `loadCodeAssist` ends the read like a failed quota call: the last
-//! reading stays with its age, and a 429 or a 5xx backs the account off, so a
-//! struggling Google is not asked again every minute.
+//! project or no GCP ToS mark (after a login, or when Google gave none), or
+//! when the account's plan was read over an hour ago ([`super::plan`]). A
+//! failed `loadCodeAssist` the token needs ends the read like a failed quota
+//! call: the last reading stays with its age, and a 429 or a 5xx backs the
+//! account off, so a struggling Google is not asked again every minute. One
+//! asked only for the plan leaves the last plan as it was and reads the quota.
 
 use super::client::ClientStatus;
 use super::cloud_code::{self, CloudCode, CloudCodeError, Context, Hosts};
@@ -27,6 +29,7 @@ use super::index::{self, AccountIndex, IndexError, Standing};
 use super::login::{self, UseError};
 use super::oauth::OAuthError;
 use super::pace::{Candidate, Finish};
+use super::plan;
 use super::store::StoreError;
 use super::version::Identity;
 use crate::app_dir::AppDir;
@@ -218,16 +221,24 @@ pub fn read_account(deps: &Deps, id: &str, now_ms: i64) -> ReadResult {
     let mut token = login::refresh_if_due(deps.login, id, &token, now)?;
     let cloud = CloudCode { hosts: deps.hosts, identity: deps.identity };
     let has_project = cloud_code::valid_project_id(token.project_id.as_deref()).is_some();
-    if token.is_gcp_tos.is_none() || !has_project {
-        let info = cloud
-            .load_code_assist(&token.access_token, &email, &ctx)
-            .map_err(|e| refused(app, id, now, e))?;
-        if info.project_id.is_some() {
-            token.project_id = info.project_id;
+    let needs_project = token.is_gcp_tos.is_none() || !has_project;
+    if needs_project || plan::due(app, id, now_ms) {
+        match cloud.load_code_assist(&token.access_token, &email, &ctx) {
+            Ok(info) => {
+                if needs_project {
+                    if info.project_id.is_some() {
+                        token.project_id = info.project_id.clone();
+                    }
+                    // Asked and answered: a token without the mark is asked again.
+                    token.is_gcp_tos = Some(info.is_gcp_tos.unwrap_or(false));
+                    let _ = deps.login.keychain.save(id, &token);
+                }
+                let _ = plan::save(app, id, info.paid_tier.as_ref(), now_ms);
+            }
+            Err(e) if needs_project => return Err(refused(app, id, now, e)),
+            // Asked for the plan only: the last plan stays, the quota is read.
+            Err(_) => {}
         }
-        // Asked and answered: a token without the mark is asked again.
-        token.is_gcp_tos = Some(info.is_gcp_tos.unwrap_or(false));
-        let _ = deps.login.keychain.save(id, &token);
     }
 
     let ctx = Context::from_token(&token);

@@ -238,7 +238,7 @@ function TableRow(props: { card: CardView; extra?: ReactNode; menu?: ReactNode; 
   const c = props.card;
   return (
     <div className={cn(ROW, c.active && TABLE_ROW_ON, c.resting && 'rounded-lg bg-fill')} role="listitem" aria-label={c.label} title={c.title || undefined}>
-      <AccountName name={c.name} sub={c.sub} full={c.full} chips={[...c.chips, ...(props.chips ?? [])]} />
+      <AccountName name={c.name} sub={c.sub} full={c.full} plan={c.plan} chips={[...c.chips, ...(props.chips ?? [])]} />
       <span className={TABLE_CELLS}>
         {c.cells.map((cell) => (
           <WindowCell key={cell.label} cell={cell} dim={c.dim} tight={props.tight} />

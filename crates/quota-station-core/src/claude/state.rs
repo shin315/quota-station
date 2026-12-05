@@ -183,10 +183,8 @@ pub fn details(store: &Store, names: bool) -> Vec<ClaudeDetail> {
     list.accounts
         .iter()
         .map(|a| {
-            let reading = cache
-                .row(a.slot)
-                .filter(|r| r.identity == a.identity)
-                .and_then(|r| r.last_good.as_ref());
+            let row = cache.row(a.slot).filter(|r| r.identity == a.identity);
+            let reading = row.and_then(|r| r.last_good.as_ref());
             let oauth = if names { store.oauth_account(a.slot).ok().flatten() } else { None };
             let text = |key: &str| {
                 oauth
@@ -206,6 +204,7 @@ pub fn details(store: &Store, names: bool) -> Vec<ClaudeDetail> {
                 fable: reading
                     .and_then(Reading::fable)
                     .map(|f| Usage { used: f.pct, resets_at: f.resets_at.clone() }),
+                plan: row.and_then(|r| r.plan.clone()),
             }
         })
         .collect()

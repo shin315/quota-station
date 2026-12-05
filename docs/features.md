@@ -147,7 +147,11 @@ columns (`5-hour · Week · Fable week`), the Antigravity accounts (`5-hour` and
 `Week` under `Gemini` and `Claude/GPT`), and the Codex accounts (`5-hour` and
 `Week`, and the custom providers), each the share used, with `Switch` on each
 account not in use and `In use` (a dot and words, nothing to press) on the one
-in use. A banner at the foot says when a new version of the app is out.
+in use. Beside each account's name sits its plan, when the service
+names it: `Pro` or `Ultra` (Google AI) on an Antigravity account, `Pro`,
+`Max`, `Team` or `Enterprise` on a Claude one; the popover shows it too. An
+Antigravity window Google does not report for an account shows `—` with `not
+reported` (`Google không báo`) under it. A banner at the foot says when a new version of the app is out.
 
 *(Advanced)* The Claude card's header has `Claude auto-switch` and its one
 line, when there is more than one account.

@@ -16,7 +16,8 @@
 //! - `antigravity/` (mode 700): `accounts.json` and `status.json`, with no
 //!   secrets ([`index`]), and each account's last quota reading under
 //!   `cache/` ([`export`]), which the Antigravity row
-//!   lists ([`listing`]); the binding, the switch log and the six-hour
+//!   lists ([`listing`]), with each account's Google AI plan in `plans.json`
+//!   ([`plan`]); the binding, the switch log and the six-hour
 //!   watch ([`switch`], [`watch`]);
 //! - the tokens only in the app's own Keychain items ([`store`]; on
 //!   Windows the app's own sealed files, on Linux the app's own files of
@@ -52,6 +53,7 @@ pub mod login;
 pub mod oauth;
 pub mod oauth_server;
 pub mod pace;
+pub mod plan;
 pub mod quota;
 pub mod rotate;
 pub mod store;

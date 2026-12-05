@@ -1364,9 +1364,8 @@ mod tests {
     #[test]
     fn hidden_names_never_reach_the_windows() {
         let mut inner = inner();
-        let report =
-            include_str!("../../crates/quota-station-core/tests/fixtures/claude-pool.json");
-        inner.claude = serde_json::from_str(report).ok();
+        let pool = include_str!("../../crates/quota-station-core/tests/fixtures/claude-pool.json");
+        inner.claude = serde_json::from_str(pool).ok();
         inner.claude_list = Some(vec![ClaudeDetail {
             number: 1,
             email: Some("lanpham.dev@example.com".into()),
@@ -1374,6 +1373,7 @@ mod tests {
             five_hour: Some(quota_station_core::detail::Usage { used: 0.0, resets_at: None }),
             seven_day: Some(quota_station_core::detail::Usage { used: 0.0, resets_at: None }),
             fable: Some(quota_station_core::detail::Usage { used: 4.0, resets_at: None }),
+            plan: None,
         }]);
         let model = inner.model();
         assert!(model.show_names);

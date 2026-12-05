@@ -66,6 +66,29 @@
           "displayName": "Claude and GPT models"
         }
       ]
+    },
+    "user_quota": {
+      "buckets": [
+        {
+          "modelId": "fixture-claude-sonnet",
+          "remainingFraction": 0.73,
+          "resetTime": "2030-01-16T12:52:10Z"
+        },
+        {
+          "modelId": "gemini-fixture-flash",
+          "remainingFraction": 0.91,
+          "resetTime": "2030-01-16T11:39:34Z"
+        },
+        {
+          "modelId": "gemini-fixture-pro",
+          "remainingFraction": 0.91,
+          "resetTime": "2030-01-16T11:39:34Z"
+        },
+        {
+          "modelId": "tab_fixture_lite",
+          "remainingFraction": 1
+        }
+      ]
     }
   }
 }
