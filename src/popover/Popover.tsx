@@ -26,7 +26,7 @@ import { Dialog, DialogContent, DialogOverlay } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { IdMark, InUse } from '../components/accounts';
 import { PlaceGlyph } from '../components/icons';
-import { Banner, Button, Dot, Feedback, LinkButton, Meter, More, Skeleton, Spinner, Toggle } from '../components/parts';
+import { Banner, Button, Chip, Dot, Feedback, LinkButton, Meter, More, Skeleton, Spinner, Toggle } from '../components/parts';
 import { isGemini } from '../lib/accounts';
 import { mac, t } from '../lib/i18n';
 import type { AutoView } from '@/lib/rotation';
@@ -110,7 +110,7 @@ function WindowRow({ cell, label, cols = 'base', dim, loading }: { cell: CellVie
         <>
           <Meter percent={cell.used} tone={tone} className="m-0 h-(--meter-h-s)" />
           <b className={cn('text-right', cell.used == null ? 'font-reg text-ink3' : 'font-semi text-ink', toneInk(tone), dim && 'text-ink3')}>{cell.text}</b>
-          <span className={cn('truncate', (cell.used == null || dim) && 'text-ink3')}>{cell.used == null ? '' : cell.reset}</span>
+          <span className={cn('truncate', (cell.used == null || dim) && 'text-ink3')}>{cell.used == null ? (cell.note ?? '') : cell.reset}</span>
         </>
       )}
     </span>
@@ -154,6 +154,7 @@ function InUseCard({ card, loading, onRelogin }: { card: CardView; loading: bool
     <div className={TILE} role="group" aria-label={card.label} title={hoverOf(card.title, card.chips)} data-active="true" data-stale={card.dim || undefined}>
       <span className="flex min-w-0 items-center gap-2">
         <b className="min-w-0 truncate text-body font-semi">{card.name}</b>
+        {card.plan ? <Chip chip={card.plan} className="flex-none" /> : null}
         <InUse />
       </span>
       {card.relogin ? (
@@ -173,11 +174,14 @@ function InUseCard({ card, loading, onRelogin }: { card: CardView; loading: bool
   );
 }
 
-/** A row of another account's quiet list: its name, then its windows' short lines. */
-function OtherBody({ name, relogin, children }: { name: string; relogin?: boolean; children: ReactNode }) {
+/** A row of another account's quiet list: its name and plan, then its windows' short lines. */
+function OtherBody({ name, plan, relogin, children }: { name: string; plan?: ChipView | null; relogin?: boolean; children: ReactNode }) {
   return (
     <>
-      <b className="block truncate text-body font-semi">{name}</b>
+      <span className="flex min-w-0 items-center gap-1.5">
+        <b className="block min-w-0 truncate text-body font-semi">{name}</b>
+        {plan ? <Chip chip={plan} className="flex-none" /> : null}
+      </span>
       {relogin ? <ReloginLine /> : null}
       {children}
     </>
@@ -197,7 +201,7 @@ function OtherCard(props: { card: CardView; loading: boolean; onSwitch(slot: num
   const { card } = props;
   const can = !props.loading && (card.relogin || card.switchable);
   const body = (
-    <OtherBody name={card.name} relogin={card.relogin}>
+    <OtherBody name={card.name} plan={card.plan} relogin={card.relogin}>
       {card.rows.map((c) => (
         <WindowRow key={c.kind} cell={c} cols={card.kind === 'g' ? 'wide' : 'base'} dim={card.dim} loading={props.loading} />
       ))}

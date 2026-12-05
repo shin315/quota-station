@@ -9,6 +9,7 @@ import { advancedOn } from './advanced';
 import { hours, minutesUntil, resetShort, resetWords } from './format';
 import { t } from './i18n';
 import type { Account, Line, LineKind, Model } from './model';
+import type { ChipView } from './view';
 
 export type UsedTone = 'ok' | 'warn' | 'bad' | 'muted';
 
@@ -48,6 +49,8 @@ export interface CellView {
   waiting: boolean;
   /** No such window for this account (a Team seat has no week). */
   none: boolean;
+  /** Under the `—` of a window with no number: why (`Google không báo`). */
+  note?: string;
   /** Hover text. */
   title: string;
   /** For screen readers: `5 giờ đã dùng 38%, đặt lại sau 3 giờ 09 phút`. */
@@ -165,8 +168,29 @@ export const AGY_KINDS: LineKind[] = ['geminiSession', 'geminiWeek', 'claudeGptS
  * reading of) the report has one number per model group: those two instead.
  */
 export function agyCells(a: Account, now: Date): CellView[] {
-  if (a.windows.length) return AGY_KINDS.map((k) => cellOf(a.windows.find((l) => l.kind === k), k, now));
+  if (a.windows.length) return AGY_KINDS.map((k) => notReported(cellOf(a.windows.find((l) => l.kind === k), k, now)));
   return (['gemini', 'claudeGpt'] as LineKind[]).map((k) => cellOf(fromLines(a, k), k, now, '—'));
+}
+
+/**
+ * A window the account's reading has no number for: Google did not report it
+ * (Gemini's week, for an account whose models' quota names its five hours).
+ */
+function notReported(cell: CellView): CellView {
+  if (!cell.none) return cell;
+  const why = t('Google không báo hạn mức này cho tài khoản này', 'Google does not report this quota for this account');
+  return { ...cell, note: t('Google không báo', 'not reported'), title: why, words: cell.label + ': ' + why };
+}
+
+/** The plan names the services give: Antigravity's Google AI Pro and Ultra, Claude's Pro, Max, Team and Enterprise. */
+const PLAN_NAMES: Record<NonNullable<Account['plan']>, string> = { pro: 'Pro', ultra: 'Ultra', max: 'Max', team: 'Team', enterprise: 'Enterprise' };
+
+/** The plan's badge beside an account's name; null when the plan was not read. */
+export function planChip(kind: 'c' | 'g', plan: Account['plan']): ChipView | null {
+  const name = plan ? PLAN_NAMES[plan] : undefined;
+  if (!name) return null;
+  const full = (kind === 'g' ? 'Google AI ' : 'Claude ') + name;
+  return { t: name, k: 'tag', title: t('Gói ' + full, full + ' plan') };
 }
 
 /** The window used the most; a tie names the longer window, which recovers later. */

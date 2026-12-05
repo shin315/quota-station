@@ -241,7 +241,7 @@ impl std::fmt::Display for LogoutError {
 impl std::error::Error for LogoutError {}
 
 /// Forgets an account in this app: its Keychain item, its index line, its
-/// status and its quota reading. Antigravity.app and agy stay logged in as
+/// status, its quota reading and its plan. Antigravity.app and agy stay logged in as
 /// they are, and Google is not asked to revoke anything. The item goes
 /// first, so a failure leaves the account listed
 /// rather than a token behind.
@@ -259,6 +259,7 @@ pub fn logout(deps: &Deps, id: &str) -> Result<(), LogoutError> {
     let _ = index::set_standing(deps.app, id, None);
     // The row lists only listed accounts; the reading goes for tidiness.
     let _ = export::remove(deps.app, &email);
+    let _ = super::plan::remove(deps.app, id);
     Ok(())
 }
 

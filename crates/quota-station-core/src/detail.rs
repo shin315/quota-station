@@ -40,6 +40,9 @@ pub struct ClaudeDetail {
     pub seven_day: Option<Usage>,
     /// The weekly window scoped to Fable.
     pub fable: Option<Usage>,
+    /// The plan the account's login says it is on: `pro`, `max`, `team`
+    /// or `enterprise` ([`crate::claude::usage::plan_of`]).
+    pub plan: Option<String>,
 }
 
 fn line(kind: LineKind, left: f64, resets_at: Option<String>, now: Option<OffsetDateTime>) -> Line {
@@ -70,7 +73,8 @@ pub fn claude_windows(account: &ClaudeDetail, now: Option<OffsetDateTime>) -> Ve
 }
 
 /// Gives each Claude account the app keeps its windows (unless it has them
-/// already, from the live reading), its email and its organization.
+/// already, from the live reading), its email, its organization and its
+/// plan.
 pub fn apply_claude(section: &mut Section, list: &[ClaudeDetail], now: Option<OffsetDateTime>) {
     for account in &mut section.accounts {
         let Some(swap) = list.iter().find(|s| s.number == account.number) else {
@@ -81,6 +85,7 @@ pub fn apply_claude(section: &mut Section, list: &[ClaudeDetail], now: Option<Of
         }
         account.email = swap.email.clone();
         account.org = swap.organization.clone();
+        account.plan = swap.plan.clone();
     }
 }
 

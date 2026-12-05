@@ -285,6 +285,10 @@ pub struct AgyAccount {
     /// Gemini windows absent from this account's own quota summary.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub recovered_windows: Vec<Window>,
+    /// The account's Google AI plan, `pro` or `ultra`, as Google last named
+    /// it; none when it could not be read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<String>,
 }
 
 impl Response {

@@ -5,8 +5,8 @@
 // Ported from Cockpit Tools `src-tauri/src/modules/quota.rs` (1.3.70,
 // commit 244b957); modified for this app (NOTICE).
 
-//! The three Cloud Code calls Antigravity makes to learn an account's quota,
-//! with Antigravity's hosts, paths, headers, bodies and user agents.
+//! The Cloud Code calls Antigravity makes to learn an account's quota and
+//! plan, with Antigravity's hosts, paths, headers, bodies and user agents.
 //!
 //! Blocking HTTP; `loadCodeAssist` is asked once, only when the caller needs
 //! it; retries only after a network error (a 429 or 5xx is not retried
@@ -28,6 +28,7 @@ const PROD_BASE_URL: &str = "https://cloudcode-pa.googleapis.com";
 const LOAD_CODE_ASSIST_PATH: &str = "v1internal:loadCodeAssist";
 const FETCH_AVAILABLE_MODELS_PATH: &str = "v1internal:fetchAvailableModels";
 const RETRIEVE_USER_QUOTA_SUMMARY_PATH: &str = "v1internal:retrieveUserQuotaSummary";
+const RETRIEVE_USER_QUOTA_PATH: &str = "v1internal:retrieveUserQuota";
 /// The project Google names for consumer accounts: a placeholder, never
 /// sent as a project ([`valid_project_id`] drops it).
 const CONSUMER_PLACEHOLDER: &str = "aicode-consumers";
@@ -92,6 +93,9 @@ pub enum Call {
     LoadCodeAssist,
     Models,
     Summary,
+    /// `retrieveUserQuota`: each model's quota, the one window Google
+    /// names for it.
+    ModelQuota,
 }
 
 /// What Google's error body said, without its message.
@@ -165,6 +169,7 @@ impl std::fmt::Display for CloudCodeError {
             Call::LoadCodeAssist => "loadCodeAssist",
             Call::Models => "fetchAvailableModels",
             Call::Summary => "retrieveUserQuotaSummary",
+            Call::ModelQuota => "retrieveUserQuota",
         };
         match self {
             CloudCodeError::Network { call, detail } => {
@@ -189,6 +194,17 @@ pub struct ProjectInfo {
     pub project_id: Option<String>,
     /// `None` when Google did not say.
     pub is_gcp_tos: Option<bool>,
+    /// The Google AI plan the account pays for (`paidTier`): its id, such
+    /// as `g1-pro-tier` or `g1-ultra-tier`, and Google's name for it.
+    /// `None` when Google names no paid tier.
+    pub paid_tier: Option<PaidTier>,
+}
+
+/// An account's paid tier, as `loadCodeAssist` names it.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct PaidTier {
+    pub id: String,
+    pub name: Option<String>,
 }
 
 /// The tokens, the version and the hosts one round of calls uses.
@@ -277,6 +293,14 @@ struct LoadProjectResponse {
     current_tier: Option<Tier>,
     #[serde(rename = "allowedTiers")]
     allowed_tiers: Option<Vec<AllowedTier>>,
+    #[serde(rename = "paidTier")]
+    paid_tier: Option<PaidTierAnswer>,
+}
+
+#[derive(Deserialize)]
+struct PaidTierAnswer {
+    id: Option<String>,
+    name: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -351,13 +375,19 @@ impl CloudCode<'_> {
             .as_ref()
             .and_then(extract_project_id)
             .filter(|id| valid_project_id(Some(id)).is_some());
-        Ok(ProjectInfo { project_id, is_gcp_tos })
+        let paid_tier = data.paid_tier.and_then(|t| {
+            let id = t.id.map(|id| id.trim().to_string()).filter(|id| !id.is_empty())?;
+            Some(PaidTier { id, name: t.name.filter(|n| !n.trim().is_empty()) })
+        });
+        Ok(ProjectInfo { project_id, is_gcp_tos, paid_tier })
     }
 
-    /// `fetchAvailableModels`, then `retrieveUserQuotaSummary`: the payload
-    /// cached is the models answer with the summary under `quota_summary`. A
-    /// summary that did not come back is an error rather than a payload
-    /// without it, so the caller keeps the last full reading.
+    /// `fetchAvailableModels`, then `retrieveUserQuotaSummary`, then
+    /// `retrieveUserQuota`: the payload cached is the models answer with the
+    /// summary under `quota_summary` and each model's quota under
+    /// `user_quota`. A summary that did not come back is an error rather than
+    /// a payload without it, so the caller keeps the last full reading; the
+    /// models' quota only adds to it, and is left out when it fails.
     pub fn fetch_quota(
         &self,
         access_token: &str,
@@ -402,9 +432,17 @@ impl CloudCode<'_> {
             return Err(rejected(call, response, email));
         }
         let summary = read_json(call, response)?;
+        let user_quota = post(&client, RETRIEVE_USER_QUOTA_PATH)
+            .ok()
+            .filter(|response| response.status().is_success())
+            .and_then(|response| read_json(Call::ModelQuota, response).ok())
+            .filter(Value::is_object);
         match models.as_object_mut() {
             Some(obj) => {
                 obj.insert("quota_summary".to_string(), summary);
+                if let Some(user_quota) = user_quota {
+                    obj.insert("user_quota".to_string(), user_quota);
+                }
                 Ok(models)
             }
             None => Err(CloudCodeError::Parse {

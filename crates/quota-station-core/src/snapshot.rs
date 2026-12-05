@@ -93,6 +93,11 @@ pub struct Account {
     pub email: Option<String>,
     /// The Claude account's organization, under the same rule.
     pub org: Option<String>,
+    /// The account's plan as its service names it: `pro` or `ultra` for
+    /// an Antigravity account, `pro`, `max`, `team` or `enterprise` for a
+    /// Claude one; none when it could not be read. Left out of the JSON
+    /// when none.
+    pub plan: Option<String>,
     /// The extension's keys ([`crate::ext::Hooks::decorate_snapshot`]).
     pub ext: Fields,
 }
@@ -109,6 +114,7 @@ impl Serialize for Account {
         out.entry("windows", &self.windows)?;
         out.optional("email", self.email.as_ref())?;
         out.optional("org", self.org.as_ref())?;
+        out.optional("plan", self.plan.as_ref())?;
         out.end()
     }
 }
@@ -474,6 +480,7 @@ fn list_account(slot: &Slot, live: Option<&Vec<Line>>, live_at: &str) -> Account
         windows: Vec::new(),
         email: None,
         org: None,
+        plan: None,
         lines,
         ext: Fields::new(),
     }
@@ -529,6 +536,7 @@ fn live_only_account(row: &Provider, live_at: &str) -> Option<Account> {
         windows: Vec::new(),
         email: None,
         org: None,
+        plan: None,
         lines,
         ext: Fields::new(),
     })
@@ -580,6 +588,7 @@ fn listed_agy(row: &Provider, list: &AgyAccounts) -> Section {
             windows: Vec::new(),
             email: None,
             org: None,
+            plan: a.plan.clone(),
             ext: Fields::new(),
             lines: [("gemini", LineKind::Gemini), ("claude_gpt", LineKind::ClaudeGpt)]
                 .into_iter()
@@ -646,6 +655,7 @@ fn live_agy_account(row: &Provider, generated_at: &str) -> Option<Account> {
         windows: agy_live_windows(row),
         email: None,
         org: None,
+        plan: None,
         lines,
         ext: Fields::new(),
     })
@@ -720,6 +730,7 @@ fn codex_account(row: &Provider, report: &Response, home: bool) -> Option<Accoun
         windows: lines.clone(),
         email: None,
         org: None,
+        plan: None,
         lines,
         ext: Fields::new(),
     })

@@ -110,7 +110,11 @@ adapted code is credited in [`NOTICE`](../NOTICE)).
   Code's own token and never refreshed by the app; another account whose token
   has under five minutes left is refreshed first
   (`POST https://platform.claude.com/v1/oauth/token`). The readings are
-  `claude/usage.json`, and the Claude rows are built from them. Its email and
+  `claude/usage.json`, and the Claude rows are built from them. Each reading
+  keeps the plan the login it was read with names
+  (`claudeAiOauth.subscriptionType`, which Claude Code writes at sign-in):
+  `Pro`, `Max`, `Team` or `Enterprise` beside the account; a login without
+  it (a setup-token) shows none. Its email and
   organization come from the app's Keychain items, stay in memory, go to the
   windows only while `Show emails` is on, and are never written to a file or a
   log.
@@ -225,7 +229,8 @@ feature (see [`THIRD_PARTY.md`](../THIRD_PARTY.md)). Without it the `Antigravity
   and cannot add.
 - **Quota.** The app reads the quota of the accounts logged in here itself:
   the token, refreshed only when it has under five minutes
-  left, then Cloud Code's `fetchAvailableModels` and `retrieveUserQuotaSummary`
+  left, then Cloud Code's `fetchAvailableModels`, `retrieveUserQuotaSummary`
+  and `retrieveUserQuota` (each model's quota; left out when it fails)
   with Antigravity's user agent and headers (`antigravity/<version>
   darwin/<arch>`; the version is that of `/Applications/Antigravity IDE.app`,
   or `1.20.5` without it, and always on Windows). `loadCodeAssist`,
@@ -237,11 +242,23 @@ feature (see [`THIRD_PARTY.md`](../THIRD_PARTY.md)). Without it the `Antigravity
   `daily-cloudcode-pa.googleapis.com`. Each reading goes, in the quota cache
   layout, to the app's `antigravity/` folder; the Antigravity row lists every
   account from there, beside the live read of the account in use.
-  When the summary omits Gemini, matching model quotas with a reset within
-  five hours can supply the five-hour window. A fresh live reading can
-  supply missing Gemini windows for the account it matches. The five-hour
-  value can be shown on its own. Automatic switching requires the weekly
-  bound as well when using a recovered five-hour value.
+  When the summary omits Gemini, the models' own quota gives one Gemini
+  window: every Gemini model (Argon apart) of `retrieveUserQuota`'s answer,
+  else of `fetchAvailableModels`', must agree on the fraction left and the
+  reset, and at least two must say it. A reset within five hours of the
+  reading makes it the five-hour window, a later one within a week the
+  weekly window. The other Gemini window is not reported, and the row says
+  so (`Google không báo`, `not reported`), except for the account a fresh
+  live reading matches, whose missing Gemini windows come from that reading
+  (agy's own, which also replaces the models' number). One recovered Gemini
+  window is shown on its own; automatic switching uses Gemini only with both.
+  The plan: `loadCodeAssist`'s `paidTier` (`g1-pro-tier`, `g1-ultra-tier`)
+  shows as `Pro` or `Ultra` beside the account. It is asked with a quota read
+  when the plan was last asked for over an hour ago (a failure then keeps
+  the last plan, is not retried within the hour, and the read goes on) and
+  kept in `antigravity/plans.json` (the tier's id and
+  name and when it was read, by account id; no email, no token). A plan not
+  read, or a tier the app does not know, shows no badge.
   The pace: the account in use with each of the
   app's reads, the others every 10 minutes and when the `Antigravity` tab opens,
   one account at a time, and no account twice within a minute (a reading
@@ -432,9 +449,10 @@ flag and does not show Claude as paused.
   file](#the-oauth-client-file)).
 - Antigravity quota reads, at the pace above:
   `POST https://daily-cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels`
-  and `…/v1internal:retrieveUserQuotaSummary` (on `cloudcode-pa` for a GCP ToS
-  account with a project), and `…/v1internal:loadCodeAssist` when the token
-  lacks a project or the GCP ToS mark. The Antigravity version comes from the
+  `…/v1internal:retrieveUserQuotaSummary` and `…/v1internal:retrieveUserQuota`
+  (on `cloudcode-pa` for a GCP ToS account with a project), and
+  `…/v1internal:loadCodeAssist` when the token lacks a project or the GCP ToS
+  mark, or the plan is over an hour old. The Antigravity version comes from the
   bundle's `product.json` or, through `/usr/bin/plutil -p`, its `Info.plist`;
   the bundle is only read.
 - Switching Antigravity runs, when the owner confirms:
@@ -599,7 +617,8 @@ a rename.
   `antigravity/status.json` (accounts that need a new login or a verification,
   or that Google refused),
   `antigravity/cache/quota_api_v1_desktop/authorized/<SHA-256 of the email>.json`
-  (each account's last quota reading, no token), and
+  (each account's last quota reading, no token), `antigravity/plans.json`
+  (each account's plan and when it was read, by account id), and
   after an Antigravity switch `antigravity/antigravity_legacy_instances.json`
   (the account bound to Antigravity.app, read by the Antigravity row),
   `antigravity/switch-log.jsonl` and

@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 
 use common::google::{
     cloud_code, token_body, FakeBrowser, FakeGoogle, Home, Script, ACCESS, ACCOUNT_ID, EMAIL,
-    INVALID_GRANT, LOAD_CODE_ASSIST, MODELS, SUMMARY,
+    INVALID_GRANT, LOAD_CODE_ASSIST, MODELS, SUMMARY, USER_QUOTA,
 };
 #[cfg(unix)]
 use common::script;
@@ -110,10 +110,10 @@ fn a_read_makes_antigravitys_calls_and_writes_the_cache() {
 
     assert_eq!(read(&home, &google, &id, NOW_MS), Ok(Outcome::Read));
 
-    // loadCodeAssist first (the token has no project yet), then the two
+    // loadCodeAssist first (the token has no project yet), then the three
     // quota calls, all on the daily host.
     let calls = google.cloud_code();
-    assert_eq!(ends(&calls), [LOAD_CODE_ASSIST, MODELS, SUMMARY]);
+    assert_eq!(ends(&calls), [LOAD_CODE_ASSIST, MODELS, SUMMARY, USER_QUOTA]);
     assert!(calls.iter().all(|r| r.host() == "daily" && r.method == "POST"));
 
     let lca = &calls[0];
@@ -261,8 +261,9 @@ fn a_reading_younger_than_a_minute_is_used_without_asking_google() {
     assert!(google.requests().is_empty(), "no call at all, not even a refresh");
 
     assert_eq!(read(&home, &google, &id, NOW_MS + MIN), Ok(Outcome::Read));
-    // The token now has its project: loadCodeAssist is not asked again.
-    assert_eq!(ends(&google.cloud_code()), [MODELS, SUMMARY]);
+    // The token now has its project, and the plan is younger than an hour:
+    // loadCodeAssist is not asked again.
+    assert_eq!(ends(&google.cloud_code()), [MODELS, SUMMARY, USER_QUOTA]);
     let record = export::read(&home.app, EMAIL).unwrap();
     assert_eq!(record.updated_at, NOW_MS + MIN);
 }
@@ -278,7 +279,10 @@ fn a_gcp_tos_account_with_a_project_reads_from_prod() {
     google.clear();
     read(&home, &google, &id, NOW_MS).unwrap();
     let calls = google.cloud_code();
-    assert_eq!(calls.iter().map(|r| r.host()).collect::<Vec<_>>(), ["daily", "prod", "prod"]);
+    assert_eq!(
+        calls.iter().map(|r| r.host()).collect::<Vec<_>>(),
+        ["daily", "prod", "prod", "prod"]
+    );
     assert_eq!(calls[1].json(), serde_json::json!({ "project": "fixture-gcp-project-2002" }));
     let token = stored_token(&home, &id);
     assert_eq!(token.is_gcp_tos, Some(true));
@@ -449,7 +453,7 @@ fn a_failed_load_code_assist_ends_the_read_like_a_failed_quota_call() {
     google.clear();
     google.set(|s| s.load_code_assist = (200, cloud_code("load-code-assist")));
     assert_eq!(read(&home, &google, &id, NOW_MS + 4 * MIN), Ok(Outcome::Read));
-    assert_eq!(ends(&google.cloud_code()), [LOAD_CODE_ASSIST, MODELS, SUMMARY]);
+    assert_eq!(ends(&google.cloud_code()), [LOAD_CODE_ASSIST, MODELS, SUMMARY, USER_QUOTA]);
     assert_eq!(standing(&home, &id), None, "a full reading answers the verification");
 }
 
@@ -487,7 +491,7 @@ fn network_errors_are_tried_three_times_a_second_apart() {
     let started = Instant::now();
     assert_eq!(read(&home, &google, &id, NOW_MS + 2 * MIN), Ok(Outcome::Read));
     assert!(started.elapsed() >= Duration::from_secs(2), "{:?}", started.elapsed());
-    assert_eq!(ends(&google.cloud_code()), [MODELS, MODELS, MODELS, SUMMARY]);
+    assert_eq!(ends(&google.cloud_code()), [MODELS, MODELS, MODELS, SUMMARY, USER_QUOTA]);
 
     // Three dropped: the last reading stays.
     let kept = cache_text(&home, EMAIL).unwrap();
@@ -720,8 +724,8 @@ fn accounts_are_read_one_at_a_time_the_one_in_use_first() {
     assert_eq!(google.most_at_once.load(std::sync::atomic::Ordering::SeqCst), 1);
     let tokens: Vec<String> =
         google.cloud_code().iter().map(|r| r.header("authorization").unwrap()).collect();
-    assert!(tokens[..3].iter().all(|t| t == "Bearer fake-access-b"), "{tokens:?}");
-    assert!(tokens[3..].iter().all(|t| t == &format!("Bearer {ACCESS}")), "{tokens:?}");
+    assert!(tokens[..4].iter().all(|t| t == "Bearer fake-access-b"), "{tokens:?}");
+    assert!(tokens[4..].iter().all(|t| t == &format!("Bearer {ACCESS}")), "{tokens:?}");
     let two = export::read(&home.app, "ultra.two@example.com").unwrap();
     assert_eq!(two.payload["quota_summary"]["groups"][1]["buckets"][0]["remainingFraction"], 0.05);
 }

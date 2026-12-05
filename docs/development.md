@@ -252,7 +252,7 @@ CI (`.github/workflows/ci.yml`) has three jobs:
 The core's integration tests are `crates/quota-station-core/tests/*.rs`:
 `account_keys`, `agents_backup`, `agents_mcp`, `agents_restore`,
 `agents_sets`, `agents_skills`, `alerts`, `antigravity_credential`, `antigravity_login`,
-`antigravity_quota`, `antigravity_spy`, `antigravity_switch`,
+`antigravity_plan`, `antigravity_quota`, `antigravity_spy`, `antigravity_switch`,
 `claude_accounts`, `claude_import`, `claude_manage`, `claude_pool`, `claude_relogin`,
 `claude_switch`, `claude_windows`, `cli_tools`, `codex`, `codex_accounts`,
 `codex_wake`, `detail`, `env_check`, `env_remove`, `ext`, `history_ext`, `icon`,
@@ -327,8 +327,8 @@ What the main suites check:
   the system's places (`Sources::system`) as it starts, and the tests give
   only fake ones.
 - **Antigravity quota** (`antigravity_quota.rs`) runs against the same fake
-  Google, which also answers `loadCodeAssist`, `fetchAvailableModels` and
-  `retrieveUserQuotaSummary` with fixtures in the quota cache format
+  Google, which also answers `loadCodeAssist`, `fetchAvailableModels`,
+  `retrieveUserQuotaSummary` and `retrieveUserQuota` with fixtures in the quota cache format
   (`tests/fixtures/cloud-code/`), under a `daily` and a `prod` path; the hosts
   can be changed only in a test build. They compare the headers, bodies and user
   agents with the expected ones, with and without a fake Antigravity bundle on

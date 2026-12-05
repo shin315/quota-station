@@ -69,7 +69,9 @@ Files, under `~/Library/Application Support/com.shin315.quota-station/`:
   that need a new login or a verification or that Google refused, and
   `cache/quota_api_v1_desktop/authorized/<SHA-256 of the email>.json`, each
   account's last quota reading in the quota cache layout (the email, the
-  Cloud Code project, the time, and Google's quota answers; no token).
+  Cloud Code project, the time, and Google's quota answers; no token), and
+  `plans.json`, each account's Google AI plan (the tier's id and name and
+  when it was read, by account id; no email, no token).
   The Antigravity row lists the accounts from the index and the readings.
   After a switch also `antigravity_legacy_instances.json` (only the account
   id bound to Antigravity.app, which the row reads),
@@ -293,7 +295,8 @@ has the design.
   `accounts.json` (slot, alias, kind, the account and organization ids and
   a SHA-256 of the email and organization; no email, no token),
   `usage.json` and `state.json` (each account's windows, how old its
-  reading is and its error; no email, no token), `sessions/` and `.lock`.
+  reading is, its error and the plan its login names; no email, no token),
+  `sessions/` and `.lock`.
   Emails reach a window only while `Hiện email` is on, and `quota-station
   claude status --json` prints them only with `--emails`.
   `accounts.json` also says whether each account is in the rotation, and
@@ -1105,12 +1108,14 @@ consent screen names Antigravity, not Quota Station. It takes that client
 from the Antigravity installed on the same computer (above) rather than
 from the repository. The app calls Google the way Antigravity does: the
 same client, flow, scopes, parameters and refresh rule, and for quota the
-same three Cloud Code calls
-(`loadCodeAssist`, `fetchAvailableModels`, `retrieveUserQuotaSummary`) with
-Antigravity's user agent, headers and bodies. A switch calls Google only to
+same Cloud Code calls
+(`loadCodeAssist`, `fetchAvailableModels`, `retrieveUserQuotaSummary`,
+`retrieveUserQuota`, the last one each model's quota, which Antigravity's
+own agy also calls) with Antigravity's user agent, headers and bodies. A switch calls Google only to
 refresh a token about to expire and, while the token lacks them, to ask
 `loadCodeAssist` for its project and GCP ToS mark. It calls sparingly:
-`loadCodeAssist` only when needed, the account in use at most once a
+`loadCodeAssist` only when needed (and once an hour an account, for its
+plan), the account in use at most once a
 minute, the others every 10 minutes, one account at a time, and longer
 waits after a 429 or a 5xx. Its tokens are used only to sign in, read the
 quota and switch; it never calls a model. The risk is therefore that of a

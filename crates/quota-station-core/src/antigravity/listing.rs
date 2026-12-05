@@ -3,7 +3,8 @@
 
 //! The Antigravity accounts the app logs in, on the Antigravity row: each
 //! one's last reading from the app's own cache ([`super::export`]), its
-//! Gemini and Claude/GPT numbers, and which one agy is on.
+//! Gemini and Claude/GPT numbers, its plan ([`super::plan`]), and which one
+//! agy is on.
 //!
 //! The account in use is told, in this order, by the email the live read
 //! names (compared by its hash, never kept: `identity`), by the live
@@ -15,6 +16,7 @@ use time::OffsetDateTime;
 
 use super::export;
 use super::index::{self, AccountIndex};
+use super::plan;
 use super::switch;
 use crate::app_dir::AppDir;
 use crate::detail::AgyDetail;
@@ -57,11 +59,16 @@ pub fn attach(row: &mut Provider, app: &AppDir, now: OffsetDateTime) {
             return;
         }
     };
+    let plans = plan::load(app);
     let read: Vec<(AgyAccount, Vec<Window>)> = index
         .accounts
         .iter()
         .enumerate()
-        .map(|(i, a)| account(app, (i + 1) as u32, &a.email, now))
+        .map(|(i, a)| {
+            let (mut listed, windows) = account(app, (i + 1) as u32, &a.email, now);
+            listed.plan = plans.get(&a.id).and_then(plan::Plan::badge).map(String::from);
+            (listed, windows)
+        })
         .collect();
     let binding = binding(app);
     let (active, basis) = match active(&index, &read, binding.as_deref(), row, now) {
@@ -85,6 +92,11 @@ pub fn attach(row: &mut Provider, app: &AppDir, now: OffsetDateTime) {
                         if let Some(window) =
                             row.window(id).filter(|w| w.percent_remaining.is_some())
                         {
+                            // agy's own reading is newer than the models' quota.
+                            if a.recovered_windows.iter().any(|w| w.id == id) {
+                                a.recovered_windows.retain(|w| w.id != id);
+                                windows.retain(|w| w.id != id);
+                            }
                             if !windows.iter().any(|w| w.id == id) {
                                 windows.push(window.clone());
                                 a.recovered_windows.push(window.clone());
@@ -161,11 +173,10 @@ fn account(
     }
     let Some(at) = record.read_at() else { return no_data() };
     let mut windows = export::summary_windows(&record.payload);
-    let recovered_windows: Vec<Window> = if windows.iter().any(|w| w.id == "gemini_5h") {
-        Vec::new()
-    } else {
-        export::gemini_model_session(&record.payload, at).into_iter().collect()
-    };
+    let recovered_windows: Vec<Window> = export::gemini_model_window(&record.payload, at)
+        .filter(|recovered| !windows.iter().any(|w| w.id == recovered.id))
+        .into_iter()
+        .collect();
     windows.extend(recovered_windows.iter().cloned());
     if windows.is_empty() {
         return no_data();

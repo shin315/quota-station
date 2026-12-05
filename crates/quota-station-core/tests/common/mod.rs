@@ -142,6 +142,7 @@ pub fn claude_details(name: &str) -> Vec<quota_station_core::detail::ClaudeDetai
                     })
                 })
                 .and_then(usage),
+            plan: text(&a["plan"]),
         })
         .collect()
 }

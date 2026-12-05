@@ -428,6 +428,9 @@ pub struct AccountOut {
     pub label: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub email: Option<String>,
+    /// The Google AI plan, `pro` or `ultra`, when Google named it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plan: Option<String>,
     pub active: bool,
     /// `fresh` (at most 15 minutes old), `stale` or `no_data`.
     pub status: String,
@@ -519,6 +522,7 @@ pub fn status(cli: &Cli, report: &Response, emails: bool, now: OffsetDateTime) -
                 account: a.account,
                 label: summary.name.clone().filter(|n| !n.trim().is_empty()),
                 email: emails.then(|| summary.email.clone()),
+                plan: a.plan.clone(),
                 active: a.active,
                 status: a.status.clone(),
                 standing: statuses.accounts.get(&summary.id).map(|s| match s {
@@ -580,12 +584,13 @@ fn print_status(view: &StatusOut, now: OffsetDateTime, out: &mut dyn Write) {
         match s.map(|s| (s.status.as_str(), s.effective_percent_remaining)) {
             Some(("known", Some(l))) => format!("{l:>3.0}%"),
             Some(("reset_pending", _)) => "rset".into(),
-            _ if scope == GEMINI => a
-                .windows
+            _ if scope == GEMINI => [("gemini_5h", "5h"), ("gemini_weekly", "week")]
                 .iter()
-                .find(|w| w.id == "gemini_5h" && !w.reset_passed(now))
-                .and_then(|w| w.percent_remaining)
-                .map_or_else(|| "   -".into(), |p| format!("{p:>3.0}% (5h)")),
+                .find_map(|(id, name)| {
+                    let w = a.windows.iter().find(|w| w.id == *id && !w.reset_passed(now))?;
+                    Some(format!("{:>3.0}% ({name})", w.percent_remaining?))
+                })
+                .unwrap_or_else(|| "   -".into()),
             _ => "   -".into(),
         }
     };
@@ -593,7 +598,7 @@ fn print_status(view: &StatusOut, now: OffsetDateTime, out: &mut dyn Write) {
         let age = a.age_seconds.map(|s| format!(" {}m", (s / 60.0).round())).unwrap_or_default();
         let _ = writeln!(
             out,
-            "{} {:>2}  Gemini {}  Claude/GPT {}  {:<8} {}{}{}{}",
+            "{} {:>2}  Gemini {}  Claude/GPT {}  {:<8} {}{}{}{}{}",
             if a.active { '*' } else { ' ' },
             a.account,
             left(a, GEMINI),
@@ -601,6 +606,7 @@ fn print_status(view: &StatusOut, now: OffsetDateTime, out: &mut dyn Write) {
             format!("{}{age}", a.status),
             a.standing.map(|s| format!("[{s}] ")).unwrap_or_default(),
             if a.rotation_paused { "[auto-switch paused] " } else { "" },
+            a.plan.as_deref().map(|p| format!("[{p}] ")).unwrap_or_default(),
             a.label.as_deref().unwrap_or(""),
             a.email.as_deref().map(|e| format!("  {e}")).unwrap_or_default(),
         );

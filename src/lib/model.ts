@@ -57,12 +57,11 @@ export interface Account {
   email?: string;
   /** The Claude account's organization, only while the owner shows names. */
   org?: string;
+  /** The plan as the service names it (Antigravity `pro`, `ultra`; Claude `pro`, `max`, `team`, `enterprise`); none when not read. */
+  plan?: 'pro' | 'ultra' | 'max' | 'team' | 'enterprise';
 }
 
-export type PoolKind =
-  | 'rotation'
-  | 'active'
-  | 'none';
+export type PoolKind = 'rotation' | 'active' | 'none';
 
 export interface Room {
   number: number;
