@@ -1,8 +1,10 @@
-- Claude accounts can now be managed from the command line on Linux (WSL).
-- On Linux, the account rotation now runs every three minutes from a systemd user timer.
-- Antigravity accounts can now be managed from the command line, and the rotation switches accounts when Gemini runs low.
-- A new sign-in of the account in use now reaches Claude Code.
-- Switching Antigravity accounts no longer asks for the login password.
+- Antigravity accounts can sign in again from each account's menu, and an account can be held out of the rotation.
+- Each Antigravity account now shows its plan and its Gemini quota windows.
+- Gemini quota is recovered from the account and the live readings when the usual source is empty.
+- The tokens Antigravity used are now counted in the stats.
+- Antigravity accounts can be switched on Linux, and exported and imported between computers.
+- Claude Code logins that cannot be renewed are left alone, and the log says why.
+- An Antigravity account that Google keeps asking to verify now shows what Google asked.
 
 Copies of 1.2.0 and later update in place.
 
