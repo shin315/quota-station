@@ -2,12 +2,15 @@
 // SPDX-License-Identifier: MIT
 
 // The Claude accounts Quota Station keeps, in the Claude tab's table: each
-// account's ⋯ menu (details and nickname, signing in again, removing it),
+// account's ⋯ menu (details and nickname, signing in again, removing it), and
+// "Đăng nhập lại…" as the row's one button while its login has expired, with
+// "Chuyển" then in the menu,
 // "Thêm tài khoản" and its dialogs (ClaudeDialogs), and the import from the
 // other account switcher while its folder is here. The menu also holds an account out of the
 // rotation, and the tab has the rotation's LaunchAgent with the old
 // switcher's warning.
 
+import type { ReactNode } from 'react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { BannerBox, BannerButtons, Button, LinkButton, Toggle } from '../components/parts';
 import { Glyph } from '../components/icons';
@@ -36,10 +39,11 @@ const ITEM = 'px-2.5 py-[7px] data-[highlighted]:bg-ctl-hover data-[highlighted]
 
 function AccountMenu({
   card,
+  switchTo,
   view,
   claude,
   advanced,
-}: { card: CardView } & Pick<
+}: { card: CardView; switchTo?: ReactNode } & Pick<
   Props,
   | 'view'
   | 'claude'
@@ -61,6 +65,12 @@ function AccountMenu({
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
+        {switchTo ? (
+          <>
+            {switchTo}
+            <DropdownMenuSeparator />
+          </>
+        ) : null}
         <DropdownMenuItem className={ITEM} onSelect={() => claude.open({ kind: 'detail', slot: row.slot })}>
           {t('Chi tiết và tên gọi…', 'Details and nickname…')}
         </DropdownMenuItem>
@@ -75,9 +85,12 @@ function AccountMenu({
             </DropdownMenuItem>
           )
         ) : null}
-        <DropdownMenuItem className={ITEM} disabled={busy || !view.claude} onSelect={() => claude.open({ kind: 'relogin', slot: row.slot })}>
-          {t('Đăng nhập lại…', 'Sign in again…')}
-        </DropdownMenuItem>
+        {/* An expired login has it as the row's button instead. */}
+        {card.relogin ? null : (
+          <DropdownMenuItem className={ITEM} disabled={busy || !view.claude} onSelect={() => claude.open({ kind: 'relogin', slot: row.slot })}>
+            {t('Đăng nhập lại…', 'Sign in again…')}
+          </DropdownMenuItem>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem className={ITEM + ' font-med text-bad-ink'} onSelect={() => claude.open({ kind: 'remove', slot: row.slot })}>
           {mac(t('Xoá khỏi máy này…', 'Remove from this Mac…'))}
@@ -132,14 +145,24 @@ export function claudeManage(props: Props): ClaudeManage {
         </BannerButtons>
       </BannerBox>
     ) : null,
-    menu: (card) => (
+    menu: (card, switchTo) => (
       <AccountMenu
         card={card}
+        switchTo={switchTo}
         view={view}
         claude={claude}
         advanced={props.advanced}
       />
     ),
+    fix: (card) => {
+      const row = card.relogin ? view.accounts.find((a) => a.slot === card.slot) : undefined;
+      if (!row) return null;
+      return (
+        <Button primary disabled={busy || !view.claude} label={t('Đăng nhập lại ', 'Sign in again: ') + card.name} onClick={() => claude.open({ kind: 'relogin', slot: row.slot })}>
+          {t('Đăng nhập lại…', 'Sign in again…')}
+        </Button>
+      );
+    },
     onAdd: () => claude.open({ kind: 'add', how: view.claude ? 'browser' : 'current', error: null }),
     emptyExtra: view.importable ? (
       <>

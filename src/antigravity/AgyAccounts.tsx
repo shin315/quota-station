@@ -3,17 +3,18 @@
 
 // The Antigravity accounts this app logs in on this Mac (M4a), merged into
 // the Antigravity tab's account table: "Thêm tài khoản" in the card's
-// header, "Đăng xuất" with a confirmation under the row, "Đăng nhập lại" and
-// "Mở trang xác minh" on the accounts that need them, each account's ⋯ menu
-// (a new login at any time, and the account out of the rotation or back in,
-// as on the Claude tab), and whether the app is
+// header, one button on a row whose state needs one ("Mở trang xác minh",
+// "Kiểm tra lại" or "Đăng nhập lại", in place of "Chuyển"), each account's ⋯
+// menu with everything else ("Chuyển" then, the other fixes, a new login at
+// any time, the account out of the rotation or back in as on the Claude tab,
+// and "Đăng xuất…" with a confirmation under the row), and whether the app is
 // reading each account's quota or its last read failed (M4b). While a login
 // waits for the browser, the card offers to paste the callback URL and to
 // cancel. Logins the row does not list yet stay in a short list under the
 // table, and with two accounts or more the rotation's switch (AgyRotation).
 
 import { useState, type ReactNode } from 'react';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { LIST_ROW } from '../components/page';
@@ -230,37 +231,66 @@ export function AddAccount({ logins }: { logins: AgyLogins }) {
   );
 }
 
-/** A login's buttons in its table row. */
+/** What a login's state needs first, as its row's one button; null for a login that needs nothing. */
+export type AgyFix = 'verify' | 'recheck' | 'relogin';
+
+/**
+ * Google's verification page when it sent one; else "Kiểm tra lại" for an
+ * account waiting on a verification or a subscription (a new login does not
+ * clear those); else a new login, for one Google stopped accepting or blocked.
+ */
+export function agyFix(row: AgyRowView): AgyFix | null {
+  if (row.verify) return 'verify';
+  if (row.recheck) return 'recheck';
+  if (row.relogin) return 'relogin';
+  return null;
+}
+
+/** A login's one button in its table row: what its state needs (agyFix), or nothing. */
 export function LoginActions({ logins, row }: { logins: AgyLogins; row: AgyRowView }) {
-  return (
-    <>
-      {row.relogin ? (
-        <Button primary={!row.recheck} disabled={logins.busy || !!logins.notice} onClick={() => logins.relogin(row)}>
-          {t('Đăng nhập lại', 'Sign in again')}
-        </Button>
-      ) : null}
-      {row.verify ? (
+  switch (agyFix(row)) {
+    case 'verify':
+      return (
         <Button primary onClick={() => logins.verify(row)}>
           {t('Mở trang xác minh', 'Open the verification page')}
         </Button>
-      ) : null}
-      {row.recheck ? (
-        <Button primary={!row.verify} disabled={row.read?.tone === 'info'} onClick={() => logins.recheck(row)}>
+      );
+    case 'recheck':
+      return (
+        <Button primary disabled={row.read?.tone === 'info'} onClick={() => logins.recheck(row)}>
           {t('Kiểm tra lại', 'Check again')}
         </Button>
-      ) : null}
-      <Button label={t('Đăng xuất ', 'Sign out ') + row.name} disabled={logins.busy} onClick={() => logins.ask(row.id)}>
-        {t('Đăng xuất', 'Sign out')}
-      </Button>
-    </>
-  );
+      );
+    case 'relogin':
+      return (
+        <Button primary disabled={logins.busy || !!logins.notice} onClick={() => logins.relogin(row)}>
+          {t('Đăng nhập lại', 'Sign in again')}
+        </Button>
+      );
+    default:
+      return null;
+  }
 }
 
 const ITEM = 'px-2.5 py-[7px] data-[highlighted]:bg-ctl-hover data-[highlighted]:text-ink';
 
-/** A login's ⋯ menu, as on the Claude tab: the account out of the rotation or back in, and a new login at any time. */
-export function AgyMenu({ logins, row }: { logins: AgyLogins; row: AgyRowView }) {
+/**
+ * A login's ⋯ menu: "Chuyển" (`switchTo`) when the row's button is a fix,
+ * then the fixes its button is not, a new login, the account out of the
+ * rotation or back in, and "Đăng xuất…" last.
+ */
+export function AgyMenu({ logins, row, switchTo }: { logins: AgyLogins; row: AgyRowView; switchTo?: ReactNode }) {
   const more = t('Thêm thao tác cho ', 'More actions for ') + row.name;
+  const fix = agyFix(row);
+  const rest = row.paused ? (
+    <DropdownMenuItem className={ITEM} disabled={logins.busy} onSelect={() => logins.setPaused(row, false)}>
+      {t('Đưa lại vào tự chuyển', 'Resume auto-switch')}
+    </DropdownMenuItem>
+  ) : logins.canPause ? (
+    <DropdownMenuItem className={ITEM} disabled={logins.busy} onSelect={() => logins.ask(row.id, 'pause')}>
+      {t('Tạm dừng tự chuyển…', 'Pause auto-switch…')}
+    </DropdownMenuItem>
+  ) : null;
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
@@ -274,17 +304,33 @@ export function AgyMenu({ logins, row }: { logins: AgyLogins; row: AgyRowView })
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        {row.paused ? (
-          <DropdownMenuItem className={ITEM} disabled={logins.busy} onSelect={() => logins.setPaused(row, false)}>
-            {t('Đưa lại vào tự chuyển', 'Resume auto-switch')}
-          </DropdownMenuItem>
-        ) : logins.canPause ? (
-          <DropdownMenuItem className={ITEM} disabled={logins.busy} onSelect={() => logins.ask(row.id, 'pause')}>
-            {t('Tạm dừng tự chuyển…', 'Pause auto-switch…')}
+        {switchTo}
+        {row.verify && fix !== 'verify' ? (
+          <DropdownMenuItem className={ITEM} onSelect={() => logins.verify(row)}>
+            {t('Mở trang xác minh', 'Open the verification page')}
           </DropdownMenuItem>
         ) : null}
-        <DropdownMenuItem className={ITEM} disabled={logins.busy || !!logins.notice || logins.view.indexError} onSelect={() => logins.ask(row.id, 'relogin')}>
-          {t('Đăng nhập lại…', 'Sign in again…')}
+        {row.recheck && fix !== 'recheck' ? (
+          <DropdownMenuItem className={ITEM} disabled={row.read?.tone === 'info'} onSelect={() => logins.recheck(row)}>
+            {t('Kiểm tra lại', 'Check again')}
+          </DropdownMenuItem>
+        ) : null}
+        {/* A login Google stopped accepting signs in again at once; any other asks first, under its row. */}
+        {row.relogin ? (
+          fix !== 'relogin' ? (
+            <DropdownMenuItem className={ITEM} disabled={logins.busy || !!logins.notice} onSelect={() => logins.relogin(row)}>
+              {t('Đăng nhập lại', 'Sign in again')}
+            </DropdownMenuItem>
+          ) : null
+        ) : (
+          <DropdownMenuItem className={ITEM} disabled={logins.busy || !!logins.notice || logins.view.indexError} onSelect={() => logins.ask(row.id, 'relogin')}>
+            {t('Đăng nhập lại…', 'Sign in again…')}
+          </DropdownMenuItem>
+        )}
+        {rest}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem className={ITEM + ' font-med text-bad-ink'} disabled={logins.busy} onSelect={() => logins.ask(row.id)}>
+          {t('Đăng xuất…', 'Sign out…')}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

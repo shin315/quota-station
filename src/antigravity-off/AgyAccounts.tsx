@@ -28,6 +28,7 @@ export const useAgyLogins: typeof Real.useAgyLogins = (view, api) => ({
   ask: () => {},
 });
 export const loginChips: typeof Real.loginChips = () => [];
+export const agyFix: typeof Real.agyFix = () => null;
 export const AddAccount: typeof Real.AddAccount = () => <></>;
 export const LoginActions: typeof Real.LoginActions = () => <></>;
 export const AgyMenu: typeof Real.AgyMenu = () => <></>;

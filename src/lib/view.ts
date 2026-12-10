@@ -343,7 +343,12 @@ function cardView(a: Account, kind: 'c' | 'g', names: AccountName, ctx: CardCont
   const off = offReason(a, ctx);
   const listed = kind === 'c' ? !!ctx.switching?.listed : !!ctx.agy?.listed;
   const relogin = kind === 'c' && !!ctx.relogin?.has(a.number);
-  if (relogin) chips.push({ t: t('cần đăng nhập lại', 'sign in again'), k: '' });
+  if (relogin)
+    chips.push({
+      t: t('cần đăng nhập lại', 'sign in again'),
+      k: 'bad',
+      title: t('Đăng nhập của tài khoản này trong Quota Station đã hết hạn: app không đọc được hạn mức và không chuyển sang được.', 'This account’s sign-in in Quota Station expired: the app cannot read its quota or switch to it.'),
+    });
   if (kind === 'c' && a.active && ctx.liveExpired === a.number) chips.push({ t: t('đăng nhập Claude Code hết hạn', 'Claude Code sign-in expired'), k: 'bad', title: liveExpiredText() });
   const switchable = listed && a.number > 0 && !a.active && !off;
   const plan = planChip(kind, a.plan);

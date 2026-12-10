@@ -145,7 +145,8 @@ query parameters are:
   Station keeps no Claude account yet) and `claude` (`relogin`, `renew` or
   `fail`).
 - Antigravity: `agy` (`two`, `relogin`, `verify`, `noclient`, `tooopen`,
-  `invalid`, `broken`, `reading`, `failing` or `forbidden`), `login` (how a
+  `invalid`, `broken`, `reading`, `failing`, `forbidden`, or `states` for eight
+  accounts in every row state at once, listed as the app's), `login` (how a
   login ends: `timeout`, `cancelled`, `noCode`, `stateMismatch`,
   `noRefreshToken`, `invalidGrant`, `network`, `keychain`, `index` or
   `browser`), `agyswitch` (`on`, or `overwritten` for the banner), `agyapp`

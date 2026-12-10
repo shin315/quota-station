@@ -2,13 +2,15 @@
 // SPDX-License-Identifier: MIT
 
 // How one account and its quota windows are drawn in the main window's
-// tables: AccountName, WindowCell and InUse.
+// tables: AccountName, WindowCell, InUse, and SwitchItem, "Chuyển" in a
+// row's ⋯ menu when the row's one button does something else.
 // The popover draws its own cards (popover/Popover.tsx).
 // Every number is the share used: the bars fill as the quota goes.
 
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 import type { Agent } from '../lib/model';
-import type { CellView, ChipView } from '../lib/view';
+import type { CardView, CellView, ChipView } from '../lib/view';
 import { AgentIcon } from './logos';
 import { t } from '../lib/i18n';
 import { Chip, Dot, Meter } from './parts';
@@ -91,5 +93,23 @@ export function InUse() {
       <Dot tone="ok" />
       {t('Đang dùng', 'In use')}
     </span>
+  );
+}
+
+/**
+ * "Chuyển" in a row's ⋯ menu, for a row whose one button is what its state
+ * needs (a verification, a new sign-in): the same switch, there or greyed with why.
+ */
+export function SwitchItem({ card, onSwitch }: { card: CardView; onSwitch(slot: number): void }) {
+  if (card.active || card.slot === 0) return null;
+  return (
+    <DropdownMenuItem
+      className="px-2.5 py-[7px] data-[highlighted]:bg-ctl-hover data-[highlighted]:text-ink"
+      disabled={!card.switchable}
+      title={card.off || undefined}
+      onSelect={() => onSwitch(card.slot)}
+    >
+      {t('Chuyển sang tài khoản này', 'Switch to this account')}
+    </DropdownMenuItem>
   );
 }

@@ -15,7 +15,7 @@
 // taken at the Claude step), `setup=signedout` (Claude Code signed in to none), `setup=none` (no agent).
 // Tự chuyển tài khoản (M5): `tab=rules` with `rotation=unreachable|newer|edited|unstamped|missing|invalid|unwritable|single`;
 // a save takes 1 s, and `unreachable` leaves Mac C behind.
-// Antigravity logins (M4a) and reads (M4b): `agy=two|relogin|verify|noclient|tooopen|invalid|broken|reading|failing|forbidden`
+// Antigravity logins (M4a) and reads (M4b): `agy=two|relogin|verify|noclient|tooopen|invalid|broken|reading|failing|forbidden|states`
 // sets the login card, `login=timeout|noRefreshToken|keychain|…` how a login ends
 // (it keeps the next account after 3 s by default, or at once on any pasted
 // URL with `code=` and `state=`), and `email=on` shows the made-up emails.
@@ -354,7 +354,29 @@ const AGY: Record<string, () => AgyAccounts> = {
       ],
     }),
   forbidden: () => agyFixture({ accounts: [agyAccount(1), agyAccount(2, { status: 'forbidden', verify: true })] }),
+  // Every state a row can be in at once, eight accounts (agyStates widens the snapshot to match).
+  states: () =>
+    agyFixture({
+      accounts: [
+        agyAccount(1),
+        agyAccount(2),
+        agyAccount(3, { status: 'needsVerification', verify: true }),
+        agyAccount(4, { status: 'needsVerification', verify: false }),
+        agyAccount(5, { status: 'needsLogin' }),
+        agyAccount(6, { status: 'forbidden', verify: false }),
+        agyAccount(7, { status: 'needsVerification', reason: 'SUBSCRIPTION_REQUIRED' }),
+        agyAccount(8, { rotationPaused: true, readError: { kind: 'rateLimited', detail: '', retryAt: '2026-01-16T07:24:00.000Z' } }),
+      ],
+    }),
 };
+
+/** `agy=states`: the snapshot's two accounts, then six more read 8 hours ago, as many as the logins. */
+function agyStates(model: Model) {
+  const [first, active] = model.snapshot.agy.accounts;
+  const old = new Date(FIXTURE_NOW.getTime() - 8 * 3600_000).toISOString();
+  const more = [3, 4, 5, 6, 7, 8].map((number) => ({ ...first, number, active: false, reading: 'stale' as const, fetchedAt: old, plan: 'pro' as const }));
+  model.snapshot.agy = { ...model.snapshot.agy, accounts: [{ ...first, plan: 'pro' }, { ...active, plan: 'ultra' }, ...more] };
+}
 
 const LOGIN_ENDS = ['timeout', 'cancelled', 'noCode', 'stateMismatch', 'noRefreshToken', 'invalidGrant', 'network', 'keychain', 'index', 'browser'];
 
@@ -445,7 +467,7 @@ export function previewSetup(params: URLSearchParams): { api: Api; view: 'popove
   const agy = pick(AGY, params.get('agy'));
   if (agy) over.antigravity = agy();
   const agySwitch = params.get('agyswitch');
-  if (agySwitch === 'on' || agySwitch === 'overwritten') {
+  if (agySwitch === 'on' || agySwitch === 'overwritten' || params.get('agy') === 'states') {
     if (!over.antigravity?.accounts.length) over.antigravity = AGY.two();
     over.agySwitch = {
       busy: null,
@@ -526,6 +548,7 @@ export function previewSetup(params: URLSearchParams): { api: Api; view: 'popove
       model.codex = { ...model.codex, present: false };
     }
   }
+  if (params.get('agy') === 'states') agyStates(model);
   if (params.get('agyhot') === 'on') {
     for (const a of model.snapshot.agy.accounts.filter((x) => x.active)) {
       a.windows = a.windows.map((w) => (w.kind === 'claudeGptWeek' ? { ...w, percent: 14 } : w));

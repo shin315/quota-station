@@ -253,6 +253,19 @@ describe('the Claude accounts Quota Station keeps', () => {
     expect(screen.getByText('lan.acme2 đã đăng nhập lại')).toBeTruthy();
   });
 
+  it('an account to sign in again has that as its row’s one button, and Chuyển in its menu', async () => {
+    const relogin = claudeAccountsFixture().accounts.map((a) => (a.slot === 3 ? { ...a, status: 'reloginRequired' as const } : a));
+    await open(withAccounts({ accounts: relogin }));
+    const row = within(table()).getAllByRole('listitem')[2];
+    expect(within(row).queryByRole('button', { name: /^Chuyển/ })).toBeNull();
+    expect(within(row).getByText('cần đăng nhập lại').getAttribute('title')).toMatch(/đã hết hạn/);
+    const items = within(await menu('lan.acme2')).getAllByRole('menuitem');
+    expect(items.map((i) => i.textContent)).toEqual(['Chuyển sang tài khoản này', 'Chi tiết và tên gọi…', 'Tạm dừng tự chuyển…', 'Xoá khỏi máy này…']);
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    await press(within(row).getByRole('button', { name: 'Đăng nhập lại lan.acme2' }));
+    expect(within(dialog()).getByRole('heading', { name: 'Đăng nhập lại lan.acme2?' })).toBeTruthy();
+  });
+
   it('signing an account in again as another account warns that the first is still expired', async () => {
     const relogin = claudeAccountsFixture().accounts.map((a) => (a.slot === 3 ? { ...a, status: 'reloginRequired' as const } : a));
     const fake = await open(withAccounts({ accounts: relogin }), { claudeRenews: 4 });
