@@ -188,7 +188,13 @@ With an auto-switch rules file (`Auto-switch accounts`, Advanced) the rules deci
 
 **The `Claude` tab** lists the accounts (`Accounts`, with `Add account`), with
 `Switch` on each account not in use and `In use` on the one in use; an old
-reading gets a chip by the name. `Add account` signs one in with the browser,
+reading gets a chip by the name. Every row of the main window's account tables
+(Claude, Antigravity, Codex, and Overview's) keeps one line: at most one button
+and one chip, the most pressing (a refusal, then a warning, then a state, then
+how old the numbers are), with `+N` for the rest and every chip's whole story on
+hover. An account whose sign-in in Quota Station expired has `Sign in again…` as
+its button in place of `Switch`, which its `⋯` menu then holds, greyed until
+it signs in again. `Add account` signs one in with the browser,
 takes the account Claude Code is signed in to, takes a pasted setup-token, or
 imports another account switcher's accounts (see [how-it-works.md](how-it-works.md#the-claude-accounts)).
 Each row's `⋯` menu has `Details and nickname…`, `Sign in again…` and `Remove
@@ -233,14 +239,18 @@ back, or that nothing changed because an older switcher is still loaded.
 ## Antigravity
 
 **The `Antigravity` tab** lists the accounts with the same columns as Overview.
-*(Antigravity accounts)* Each account the app signs in has `Switch`, `Sign
-out` and a `⋯` menu with `Sign in again…` (at any time, after a confirmation
-under the row) and, with two accounts or more on macOS, `Pause auto-switch…`
-or `Resume auto-switch`; an account that needs a new sign-in or a
-verification also has `Sign in again` on its row. One Google wants verified
-or says needs a subscription also has `Check again` (reads it now; the app
-reads it every 30 minutes anyway), and `Open the verification page` when Google
-sent a page. Its row says what Google asked: a verification with or without a
+*(Antigravity accounts)* Each account the app signs in has one button and a
+`⋯` menu. The button is what its state needs: `Open the verification page` when
+Google sent one, else `Check again` for an account Google wants verified or says
+needs a subscription (reads it now; the app reads it every 30 minutes anyway),
+else `Sign in again` for one Google stopped accepting or blocked, else `Switch`
+(`In use` on the account in use, beside its button when it has one). The menu
+has the rest, in this order: `Switch to this account` when the button is
+another, the other fixes the account needs, `Sign in again…` unless that is
+the button (at any time, after a confirmation under the row), with two
+accounts or more on macOS `Pause auto-switch…` or `Resume auto-switch`, and
+`Sign out…` (after a confirmation under the row). The account's `+N` chip
+opens the states it stands for, by pointer or keyboard. Its row says what Google asked: a verification with or without a
 page, or a subscription (`needs a subscription`), which signing in again does
 not change. A new sign-in meant for one
 account that the browser signs in to another Google account says so (`You
@@ -322,8 +332,9 @@ goes through the custom provider.
 **Accounts.** The `Codex` tab's `Accounts` card lists every ChatGPT account the
 app keeps, then every provider table of `config.toml`, each with its `5-hour`
 and `Week` (a provider reports no quota; its line says how fast it answers),
-`Switch` and a `⋯` menu (`Details and nickname…`, `Sign in again…`, `Remove
-from this Mac…`, and for a provider `Remove from config.toml…`). `Add account`
+`Switch` (or `Sign in again` for a ChatGPT sign-in ChatGPT refused) and a `⋯`
+menu (`Details and nickname…`, `Sign in again…`, `Remove from this Mac…`, and
+for a provider `Remove from config.toml…`). `Add account`
 signs a ChatGPT account in with the browser (`codex login` run with a new
 folder of its own as `CODEX_HOME`, so the Codex in use stays signed in; it
 waits up to 10 minutes), or with a device code (`codex login --device-auth`,

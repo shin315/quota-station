@@ -46,6 +46,7 @@ import { plusFive, runLine, suggestWake, triggerError, triggerLine, wakeErrorTex
 import { mac, os, quitKey, t, terminal, toolStore } from '../lib/i18n';
 import type { CodexTrigger, CodexView, Model } from '../lib/model';
 import { dayClock } from '../lib/switching';
+import { rowChips } from '../lib/rowStatus';
 import type { Action, BannerView, ChipView, FeedbackView, PopoverView } from '../lib/view';
 
 /** A line with its button at the far end. */
@@ -153,11 +154,16 @@ function AccountMenu({ row, accounts, busy }: { row: CodexAccountRowView; accoun
   );
 }
 
-/** One account: a ChatGPT sign-in with its windows, or a provider, which reports no quota. */
+/**
+ * One account: a ChatGPT sign-in with its windows, or a provider, which
+ * reports no quota. One state chip by its name (the rest on hover) and one
+ * button on one line: "Đăng nhập lại" for a sign-in ChatGPT refused (beside
+ * "Đang dùng" on the account in use), else "Chuyển".
+ */
 function AccountRow({ row, tight, menu, onAction }: { row: CodexAccountRowView; tight?: boolean; menu?: ReactNode; onAction(a: Action): void }) {
   return (
     <div className={cn(TABLE_ROW, row.active && TABLE_ROW_ON)} role="listitem" aria-label={row.label} data-stale={row.dim || undefined}>
-      <AccountName name={row.name} sub={row.sub} full={row.full} chips={row.chips} />
+      <AccountName name={row.name} sub={row.sub} full={row.full} chips={rowChips(row.chips)} />
       <span className={TABLE_CELLS}>
         {row.cells ? (
           row.cells.map((c) => <WindowCell key={c.kind} cell={c} dim={row.dim} tight={tight} />)
@@ -165,12 +171,13 @@ function AccountRow({ row, tight, menu, onAction }: { row: CodexAccountRowView; 
           <span className="col-span-2 self-center text-sm text-ink3">{t('Không báo hạn mức', 'Reports no quota')}</span>
         )}
       </span>
-      <span className={cn('flex flex-wrap items-center justify-end gap-1.5', TABLE_END)}>
-        {row.active ? (
-          <InUse />
-        ) : row.relogin ? (
-          <Button onClick={() => onAction(`codex:relogin:${row.id}`)}>{t('Đăng nhập lại', 'Sign in again')}</Button>
-        ) : (
+      <span className={cn('flex items-center justify-end gap-1.5 whitespace-nowrap', TABLE_END)}>
+        {row.active ? <InUse /> : null}
+        {row.relogin ? (
+          <Button primary onClick={() => onAction(`codex:relogin:${row.id}`)}>
+            {t('Đăng nhập lại', 'Sign in again')}
+          </Button>
+        ) : row.active ? null : (
           <Button primary disabled={!!row.off} label={t('Chuyển sang ', 'Switch to ') + row.name} title={row.off || undefined} onClick={() => onAction(`codex:use:${row.id}`)}>
             {t('Chuyển', 'Switch')}
           </Button>

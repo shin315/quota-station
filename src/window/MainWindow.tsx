@@ -31,8 +31,9 @@ import { Fragment, type ReactNode } from 'react';
 import { Card as Panel, CardText, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogOverlay } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
-import { AddAccount, AgyMenu, LoginActions, LoginNotes, RowConfirm, loginChips, type AgyLogins } from '@agy/AgyAccounts';
-import { AccountName, IdMark, InUse, WindowCell } from '../components/accounts';
+import { AddAccount, AgyMenu, LoginActions, LoginNotes, RowConfirm, agyFix, loginChips, type AgyLogins } from '@agy/AgyAccounts';
+import { AccountName, IdMark, InUse, SwitchItem, WindowCell } from '../components/accounts';
+import { rowChips } from '../lib/rowStatus';
 import { Empty, HeadEnd, OV_COLS, TABLE, TABLE_BOX, TABLE_CELLS, TABLE_END, TABLE_HEAD, TABLE_ROW, TABLE_ROW_ON, TabHead, TabNote, TabSub, TabTitle } from '../components/page';
 import { Banner, Button, Chip, CODE, Dot, Feedback, KVT, More, Toggle } from '../components/parts';
 import type { KeyValue } from '../lib/window';
@@ -228,25 +229,42 @@ function SwitchCell({ card, onSwitch }: { card: CardView; onSwitch(slot: number)
   );
 }
 
+/** "Chuyển" for a row's ⋯ menu when its button is a fix; none for the account in use. */
+function switchItem(card: CardView, onSwitch: (slot: number) => void): ReactNode {
+  return card.active || card.slot === 0 ? null : <SwitchItem card={card} onSwitch={onSwitch} />;
+}
+
 /** A row of a window table (see TABLE_ROW). */
 const ROW = TABLE_ROW;
 /** The table's head rows: the windows' names. */
 const HEAD = TABLE_HEAD;
 
-/** One account in a window table: its name, a fixed column per window, and its buttons. */
-function TableRow(props: { card: CardView; extra?: ReactNode; menu?: ReactNode; chips?: ChipView[]; tight?: boolean; onSwitch(slot: number): void }) {
+/**
+ * One account in a window table: its name with one state chip (the rest on
+ * hover), a fixed column per window, and one button on one line.
+ * `fix`: the button the row's state needs (a verification, a new sign-in), in
+ * place of "Chuyển", which its ⋯ menu then holds; the account in use keeps
+ * "Đang dùng" beside it.
+ */
+function TableRow(props: { card: CardView; fix?: ReactNode; menu?: ReactNode; chips?: ChipView[]; tight?: boolean; onSwitch(slot: number): void }) {
   const c = props.card;
   return (
     <div className={cn(ROW, c.active && TABLE_ROW_ON, c.resting && 'rounded-lg bg-fill')} role="listitem" aria-label={c.label} title={c.title || undefined}>
-      <AccountName name={c.name} sub={c.sub} full={c.full} plan={c.plan} chips={[...c.chips, ...(props.chips ?? [])]} />
+      <AccountName name={c.name} sub={c.sub} full={c.full} plan={c.plan} chips={rowChips([...c.chips, ...(props.chips ?? [])])} />
       <span className={TABLE_CELLS}>
         {c.cells.map((cell) => (
           <WindowCell key={cell.label} cell={cell} dim={c.dim} tight={props.tight} />
         ))}
       </span>
-      <span className={cn('flex flex-wrap items-center justify-end gap-1.5', TABLE_END)}>
-        <SwitchCell card={c} onSwitch={props.onSwitch} />
-        {props.extra}
+      <span className={cn('flex items-center justify-end gap-1.5 whitespace-nowrap', TABLE_END)}>
+        {props.fix ? (
+          <>
+            {c.active ? <InUse /> : null}
+            {props.fix}
+          </>
+        ) : (
+          <SwitchCell card={c} onSwitch={props.onSwitch} />
+        )}
       </span>
       {props.menu !== undefined ? <span className={cn('flex justify-end', TABLE_END)}>{props.menu}</span> : null}
     </div>
@@ -258,7 +276,7 @@ function TableRow(props: { card: CardView; extra?: ReactNode; menu?: ReactNode; 
  * `tight`: Tổng quan's table, whose name and buttons columns the other
  * sections share (OV_COLS).
  */
-function ClaudeTable(props: { cards: CardView[]; tight?: boolean; menu?(card: CardView): ReactNode; onSwitch(slot: number): void }) {
+function ClaudeTable(props: { cards: CardView[]; tight?: boolean; menu?: ClaudeManage['menu']; fix?: ClaudeManage['fix']; onSwitch(slot: number): void }) {
   if (!props.cards.length) return null;
   // Whole class names, so Tailwind finds them; the Claude tab adds the ⋯ column.
   // The buttons' column is as wide as the widest row's buttons.
@@ -278,9 +296,19 @@ function ClaudeTable(props: { cards: CardView[]; tight?: boolean; menu?(card: Ca
           <span />
           {props.menu ? <span /> : null}
         </div>
-        {props.cards.map((c) => (
-          <TableRow key={c.key} card={c} tight={props.tight} menu={props.menu ? props.menu(c) : undefined} onSwitch={props.onSwitch} />
-        ))}
+        {props.cards.map((c) => {
+          const fix = props.fix?.(c) ?? null;
+          return (
+            <TableRow
+              key={c.key}
+              card={c}
+              tight={props.tight}
+              fix={fix}
+              menu={props.menu ? props.menu(c, fix ? switchItem(c, props.onSwitch) : null) : undefined}
+              onSwitch={props.onSwitch}
+            />
+          );
+        })}
       </div>
     </div>
   );
@@ -296,8 +324,8 @@ function AgyTable(props: { cards: CardView[]; logins?: AgyLogins; tight?: boolea
   const logins = props.logins;
   // The logins' ⋯ menus, in a column of their own as on the Claude tab.
   const menu = !!logins && !props.tight;
-  // Whole class names, so Tailwind finds them. The buttons' column (Chuyển, and
-  // with the logins the verification page and Đăng xuất) is as wide as the widest row's.
+  // Whole class names, so Tailwind finds them. The button's column (Chuyển, or the
+  // one button a login's state needs) is as wide as the widest row's.
   const cols = props.tight
     ? four
       ? OV_COLS.agy4
@@ -343,14 +371,15 @@ function AgyTable(props: { cards: CardView[]; logins?: AgyLogins; tight?: boolea
         )}
         {props.cards.map((c) => {
           const row = logins?.rows.find((r) => r.number === c.slot);
+          const fix = logins && row && agyFix(row) ? <LoginActions logins={logins} row={row} /> : null;
           return (
             <Fragment key={c.key}>
               <TableRow
                 card={c}
                 tight={props.tight}
                 chips={loginChips(row)}
-                extra={logins && row ? <LoginActions logins={logins} row={row} /> : null}
-                menu={menu ? logins && row ? <AgyMenu logins={logins} row={row} /> : null : undefined}
+                fix={fix}
+                menu={menu ? logins && row ? <AgyMenu logins={logins} row={row} switchTo={fix ? switchItem(c, props.onSwitch) : null} /> : null : undefined}
                 onSwitch={props.onSwitch}
               />
               {logins && row && logins.confirm?.id === row.id ? <RowConfirm logins={logins} row={row} inTable /> : null}
@@ -421,8 +450,10 @@ interface TabProps {
 
 /** The Claude tab's accounts, from `ClaudeAccounts`: the ⋯ menus, the add button. */
 export interface ClaudeManage {
-  /** The ⋯ menu of an account Quota Station keeps; null for one it does not. */
-  menu(card: CardView): ReactNode;
+  /** The ⋯ menu of an account Quota Station keeps, with `switchTo` ("Chuyển") on top when the row's button is its fix; null for one it does not keep. */
+  menu(card: CardView, switchTo?: ReactNode): ReactNode;
+  /** The one button an account's state needs in place of "Chuyển" ("Đăng nhập lại…"), or null. */
+  fix?(card: CardView): ReactNode;
   onAdd(): void;
   /** No account yet: the empty box's other way in (the import from another account switcher). */
   emptyExtra?: ReactNode;
@@ -697,7 +728,7 @@ function ClaudeTab(props: TabProps) {
       >
         {cards.length && m?.setup ? <div className="mb-3">{m.setup}</div> : null}
         {cards.length ? (
-          <ClaudeTable cards={cards} menu={m?.menu} onSwitch={props.onSwitch} />
+          <ClaudeTable cards={cards} menu={m?.menu} fix={m?.fix} onSwitch={props.onSwitch} />
         ) : (
           <EmptyBox
             icon={<IdMark id="c" className="size-6" />}

@@ -6,7 +6,7 @@
 // tokens and with shadcn/ui's Button, Badge, Switch and RadioGroup.
 
 import { Fragment, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
-import { Badge, badgeTone } from '@/components/ui/badge';
+import { Badge, badgeTone, badgeVariants } from '@/components/ui/badge';
 import { Button as UiButton } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
@@ -30,7 +30,32 @@ export function Meter({ percent, tone, className }: { percent: number | null; to
   );
 }
 
+/**
+ * A chip: a short word on its tone, the story on hover. One with `lines` (a
+ * table row's "+2") is a button that opens them in a small panel, so the
+ * keyboard reaches what the pointer reads on hover.
+ */
 export function Chip({ chip, className }: { chip: ChipView; className?: string }) {
+  if (chip.lines?.length)
+    return (
+      <Popover>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            className={cn(badgeVariants({ tone: badgeTone(chip.k) }), 'cursor-pointer border-0 hover:brightness-[.97] focus-visible:outline-2 focus-visible:outline-accent', className)}
+            aria-label={t('Xem thêm ' + (chip.lines.length - 1) + ' trạng thái', 'Show ' + (chip.lines.length - 1) + ' more states')}
+            title={chip.title}
+          >
+            {chip.t}
+          </button>
+        </PopoverTrigger>
+        <PopoverContent className="grid gap-1 [&_p]:m-0">
+          {chip.lines.map((l) => (
+            <p key={l}>{l}</p>
+          ))}
+        </PopoverContent>
+      </Popover>
+    );
   return (
     <Badge tone={badgeTone(chip.k)} className={className} title={chip.title}>
       {chip.t}

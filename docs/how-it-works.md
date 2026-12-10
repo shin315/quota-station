@@ -218,9 +218,10 @@ feature (see [`THIRD_PARTY.md`](../THIRD_PARTY.md)). Without it the `Antigravity
   the email. A browser that cannot reach the app can paste the callback URL
   instead. The card lists the accounts by number (the order the Antigravity row
   uses) with `signed in`, `sign in again` (Google refused the refresh token),
-  `needs verification` or `blocked by Google`, `Sign in again` (on the row
-  for an account that needs it, and in every account's `⋯` menu), and
-  `Sign out` with a confirmation in the row. A new sign-in keeps the account
+  `needs verification` or `blocked by Google`, `Sign in again` (the row's
+  button for an account whose state needs it, else `Sign in again…` in its
+  `⋯` menu, which asks first under the row), and `Sign out…` in the `⋯` menu
+  with a confirmation in the row. A new sign-in keeps the account
   Google's page was signed in to: when that is not the account it was meant
   for, the window says so and that account is unchanged. Signing out forgets the account in this app
   only: Antigravity.app and agy stay signed in. The OAuth client comes from
@@ -272,7 +273,8 @@ feature (see [`THIRD_PARTY.md`](../THIRD_PARTY.md)). Without it the `Antigravity
   account Google wants verified (or says needs a subscription) is still read,
   so it clears by itself once Google stops asking (a verification done
   anywhere, a subscription taken), but every 30 minutes, not with
-  the account-in-use reads; a new login, `Check again` on its row and the tab
+  the account-in-use reads; a new login, `Check again` (its row's button, or in
+  its `⋯` menu when Google sent a verification page) and the tab
   opening read it at once. Its status keeps Google's reason code and the
   moment it first needed it (a refused read does not move that moment), and
   a full reading clears it. A Mac with no account logged in reads nothing.

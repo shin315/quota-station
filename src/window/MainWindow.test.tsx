@@ -240,12 +240,18 @@ describe('main window', () => {
     const [u1, u2] = within(table).getAllByRole('listitem');
     expect(within(u1).getByRole('button', { name: 'Thêm thao tác cho lanpham.ultra' })).toBeTruthy();
     expect(within(u1).getByRole('button', { name: 'Chuyển sang lanpham.ultra' })).toBeTruthy();
-    expect(within(u1).getByRole('button', { name: 'Đăng xuất lanpham.ultra' })).toBeTruthy();
     expect(within(u2).getByText('Đang dùng')).toBeTruthy();
-    expect(within(u2).getByRole('button', { name: 'Đăng xuất lan.ultra2' })).toBeTruthy();
+    // One button a row at most: Đăng xuất is in the ⋯ menu.
+    for (const u of [u1, u2]) expect(within(u).queryByRole('button', { name: /Đăng xuất/ })).toBeNull();
+    expect(within(u2).getByRole('button', { name: 'Thêm thao tác cho lan.ultra2' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Thêm tài khoản' })).toBeTruthy();
 
-    fireEvent.click(within(u1).getByRole('button', { name: 'Đăng xuất lanpham.ultra' }));
+    await act(async () => {
+      fireEvent.pointerDown(within(u1).getByRole('button', { name: 'Thêm thao tác cho lanpham.ultra' }), { button: 0, ctrlKey: false });
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Đăng xuất…' }));
+    });
     const confirm = screen.getByRole('group', { name: 'Đăng xuất lanpham.ultra' });
     await act(async () => {
       fireEvent.click(within(confirm).getByRole('button', { name: 'Đăng xuất' }));
