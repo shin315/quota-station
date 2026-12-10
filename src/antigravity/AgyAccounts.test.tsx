@@ -165,15 +165,18 @@ describe('Antigravity accounts logged in here', () => {
     );
     const first = () => row('lanpham.ultra');
     // Google's page is the one button: no Chuyển, Kiểm tra lại, Đăng nhập lại or Đăng xuất beside it.
-    expect(within(first()).getAllByRole('button').map((b) => b.textContent || b.getAttribute('aria-label'))).toEqual(['Mở trang xác minh', 'Thêm thao tác cho lanpham.ultra']);
+    expect(within(first()).getAllByRole('button').map((b) => b.getAttribute('aria-label') || b.textContent)).toEqual([
+      'Xem thêm 1 trạng thái',
+      'Mở trang xác minh',
+      'Thêm thao tác cho lanpham.ultra',
+    ]);
     // The state leads; how old the numbers are is on hover, with Google's ask.
     const chip = within(first()).getByText('cần xác minh');
     expect(chip.getAttribute('title')).toMatch(/^cần xác minh: Google yêu cầu xác minh tài khoản này\. Mở trang xác minh, xong bấm Kiểm tra lại\..*\ncập nhật 25 phút trước$/s);
     expect(within(first()).queryByText(/^cập nhật/)).toBeNull();
-    expect(within(first()).getByText('+1')).toBeTruthy();
 
     const items = within(await menu('lanpham.ultra')).getAllByRole('menuitem');
-    expect(items.map((i) => i.textContent)).toEqual(['Chuyển sang tài khoản này', 'Kiểm tra lại', 'Đăng nhập lại', 'Tạm dừng tự chuyển…', 'Đăng xuất…']);
+    expect(items.map((i) => i.textContent)).toEqual(['Chuyển sang tài khoản này', 'Kiểm tra lại', 'Đăng nhập lại…', 'Tạm dừng tự chuyển…', 'Đăng xuất…']);
     await act(async () => {
       fireEvent.click(screen.getByRole('menuitem', { name: 'Kiểm tra lại' }));
     });
@@ -183,6 +186,18 @@ describe('Antigravity accounts logged in here', () => {
     });
     await choose('lanpham.ultra', 'Chuyển sang tài khoản này');
     expect(screen.getByRole('dialog')).toBeTruthy();
+  });
+
+  it('the "+1" beside a row’s state is a button that opens every state it stands for', async () => {
+    await open(withAgy({ accounts: [login(1, { status: 'needsVerification', verify: true }), login(2)] }));
+    const plus = within(row('lanpham.ultra')).getByRole('button', { name: 'Xem thêm 1 trạng thái' });
+    expect(plus.textContent).toBe('+1');
+    await act(async () => {
+      fireEvent.click(plus);
+    });
+    const lines = Array.from(screen.getByRole('dialog').querySelectorAll('p')).map((p) => p.textContent);
+    expect(lines[0]).toMatch(/^cần xác minh: Google yêu cầu xác minh tài khoản này\./);
+    expect(lines[1]).toBe('cập nhật 25 phút trước');
   });
 
   it('a verification page that does not open says so', async () => {
@@ -216,7 +231,7 @@ describe('Antigravity accounts logged in here', () => {
     expect(within(first()).queryByRole('button', { name: 'Mở trang xác minh' })).toBeNull();
     expect(within(await menu('lanpham.ultra')).getAllByRole('menuitem').map((i) => i.textContent)).toEqual([
       'Chuyển sang tài khoản này',
-      'Đăng nhập lại',
+      'Đăng nhập lại…',
       'Tạm dừng tự chuyển…',
       'Đăng xuất…',
     ]);
@@ -430,6 +445,15 @@ describe('each Antigravity account’s ⋯ menu', () => {
     expect(items.map((i) => i.textContent)).toEqual(['Đăng nhập lại…', 'Đăng xuất…']);
   });
 
+  it('an account in use that must sign in again has only Đăng xuất in its menu, with no line above it', async () => {
+    await open(withAgy({ accounts: [login(2, { status: 'needsLogin' })] }));
+    expect(within(row('lan.ultra2')).getByText('Đang dùng')).toBeTruthy();
+    expect(within(row('lan.ultra2')).getByRole('button', { name: 'Đăng nhập lại' })).toBeTruthy();
+    const list = await menu('lan.ultra2');
+    expect(within(list).getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Đăng xuất…']);
+    expect(within(list).queryByRole('separator')).toBeNull();
+  });
+
   it('signs an account that is fine in again after asking, and says so', async () => {
     const fake = await open(withAgy({ accounts: [login(1), login(2)] }), { agyLoginDelayMs: 0, agyLoginPicks: 'antigravity_fake1' });
     await choose('lanpham.ultra', 'Đăng nhập lại…');
@@ -506,8 +530,10 @@ describe('each Antigravity account’s ⋯ menu', () => {
     expect(within(second()).getByText('cần xác minh')).toBeTruthy();
     expect(within(second()).queryByRole('button', { name: 'Mở trang xác minh' })).toBeNull();
     expect(within(second()).getByRole('button', { name: 'Kiểm tra lại' })).toBeTruthy();
-    await menu('lan.ultra2');
-    await pressAndWait(screen.getByRole('menuitem', { name: 'Đăng nhập lại' }));
+    // From the menu a new login asks first, under the row.
+    await choose('lan.ultra2', 'Đăng nhập lại…');
+    expect(fake.api.agyLogin).not.toHaveBeenCalled();
+    await pressAndWait(within(screen.getByRole('group', { name: 'Đăng nhập lại lan.ultra2' })).getByRole('button', { name: 'Mở trang đăng nhập' }));
     expect(fake.api.agyLogin).toHaveBeenCalledTimes(1);
     expect(screen.getByText('Đã đăng nhập lại lan.ultra2')).toBeTruthy();
     expect(within(second()).queryByText('cần xác minh')).toBeNull();
@@ -580,7 +606,10 @@ describe('Antigravity quota reads', () => {
     expect(fake.api.agyOpenVerification).toHaveBeenCalledWith('antigravity_fake2');
     // Google's page is the row's one button; a new login is in its menu.
     expect(within(second).queryByRole('button', { name: 'Đăng nhập lại' })).toBeNull();
-    await choose('lan.ultra2', 'Đăng nhập lại');
+    await choose('lan.ultra2', 'Đăng nhập lại…');
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Mở trang đăng nhập' }));
+    });
     expect(fake.api.agyLogin).toHaveBeenCalledTimes(1);
   });
 

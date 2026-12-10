@@ -370,11 +370,15 @@ const AGY: Record<string, () => AgyAccounts> = {
     }),
 };
 
-/** `agy=states`: the snapshot's two accounts, then six more read 8 hours ago, as many as the logins. */
+/**
+ * `agy=states`: the snapshot's two accounts, then six more read 8 hours ago, as many as the logins.
+ * A snapshot with fewer than two (`state=single`, `unavailable`…) stays as it is: the other logins list under the table.
+ */
 function agyStates(model: Model) {
+  if (model.snapshot.agy.accounts.length < 2) return;
   const [first, active] = model.snapshot.agy.accounts;
   const old = new Date(FIXTURE_NOW.getTime() - 8 * 3600_000).toISOString();
-  const more = [3, 4, 5, 6, 7, 8].map((number) => ({ ...first, number, active: false, reading: 'stale' as const, fetchedAt: old, plan: 'pro' as const }));
+  const more = [3, 4, 5, 6, 7, 8].map((number) => ({ ...first, number, email: fakeEmail(number), active: false, reading: 'stale' as const, fetchedAt: old, plan: 'pro' as const }));
   model.snapshot.agy = { ...model.snapshot.agy, accounts: [{ ...first, plan: 'pro' }, { ...active, plan: 'ultra' }, ...more] };
 }
 

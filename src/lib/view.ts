@@ -140,6 +140,8 @@ export interface ChipView {
   k: '' | 'on' | 'ok' | 'warn' | 'bad' | 'stale' | 'info' | 'tag';
   /** Hover: the whole story behind a short chip. */
   title?: string;
+  /** A chip that opens: a button showing these lines, by pointer or keyboard ("+2" with the states it stands for). */
+  lines?: string[];
 }
 
 export interface CardView {
@@ -312,6 +314,8 @@ function offReason(a: Account, ctx: CardContext): string {
   if (!sw || !sw.listed || a.number === 0) return '';
   if (sw.busy != null) return t('Đang chuyển tài khoản', 'Switching accounts');
   if (!sw.ready) return t('Chưa chuyển được: Quota Station chưa giữ tài khoản Claude', 'Cannot switch yet: Quota Station keeps no Claude account');
+  // Its login in Quota Station expired: nothing to switch Claude Code to until it signs in again.
+  if (ctx.relogin?.has(a.number)) return t('Cần đăng nhập lại trước khi chuyển', 'Sign in again before switching');
   return '';
 }
 

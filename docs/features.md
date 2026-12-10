@@ -193,7 +193,8 @@ reading gets a chip by the name. Every row of the main window's account tables
 and one chip, the most pressing (a refusal, then a warning, then a state, then
 how old the numbers are), with `+N` for the rest and every chip's whole story on
 hover. An account whose sign-in in Quota Station expired has `Sign in again…` as
-its button in place of `Switch`, which its `⋯` menu then holds. `Add account` signs one in with the browser,
+its button in place of `Switch`, which its `⋯` menu then holds, greyed until
+it signs in again. `Add account` signs one in with the browser,
 takes the account Claude Code is signed in to, takes a pasted setup-token, or
 imports another account switcher's accounts (see [how-it-works.md](how-it-works.md#the-claude-accounts)).
 Each row's `⋯` menu has `Details and nickname…`, `Sign in again…` and `Remove
@@ -245,10 +246,11 @@ needs a subscription (reads it now; the app reads it every 30 minutes anyway),
 else `Sign in again` for one Google stopped accepting or blocked, else `Switch`
 (`In use` on the account in use, beside its button when it has one). The menu
 has the rest, in this order: `Switch to this account` when the button is
-another, the other fixes the account needs, `Sign in again…` for an account
-that needs none (at any time, after a confirmation under the row), with two
+another, the other fixes the account needs, `Sign in again…` unless that is
+the button (at any time, after a confirmation under the row), with two
 accounts or more on macOS `Pause auto-switch…` or `Resume auto-switch`, and
-`Sign out…` (after a confirmation under the row). Its row says what Google asked: a verification with or without a
+`Sign out…` (after a confirmation under the row). The account's `+N` chip
+opens the states it stands for, by pointer or keyboard. Its row says what Google asked: a verification with or without a
 page, or a subscription (`needs a subscription`), which signing in again does
 not change. A new sign-in meant for one
 account that the browser signs in to another Google account says so (`You

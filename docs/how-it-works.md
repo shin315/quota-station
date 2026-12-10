@@ -219,8 +219,9 @@ feature (see [`THIRD_PARTY.md`](../THIRD_PARTY.md)). Without it the `Antigravity
   instead. The card lists the accounts by number (the order the Antigravity row
   uses) with `signed in`, `sign in again` (Google refused the refresh token),
   `needs verification` or `blocked by Google`, `Sign in again` (the row's
-  button for an account that needs it, else in its `⋯` menu), and
-  `Sign out…` in the `⋯` menu with a confirmation in the row. A new sign-in keeps the account
+  button for an account whose state needs it, else `Sign in again…` in its
+  `⋯` menu, which asks first under the row), and `Sign out…` in the `⋯` menu
+  with a confirmation in the row. A new sign-in keeps the account
   Google's page was signed in to: when that is not the account it was meant
   for, the window says so and that account is unchanged. Signing out forgets the account in this app
   only: Antigravity.app and agy stay signed in. The OAuth client comes from

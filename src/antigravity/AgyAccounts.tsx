@@ -276,8 +276,9 @@ const ITEM = 'px-2.5 py-[7px] data-[highlighted]:bg-ctl-hover data-[highlighted]
 
 /**
  * A login's ⋯ menu: "Chuyển" (`switchTo`) when the row's button is a fix,
- * then the fixes its button is not, a new login, the account out of the
- * rotation or back in, and "Đăng xuất…" last.
+ * then the fixes its button is not, a new login (asked first, under the row,
+ * unless it is the row's button), the account out of the rotation or back
+ * in, and "Đăng xuất…" last.
  */
 export function AgyMenu({ logins, row, switchTo }: { logins: AgyLogins; row: AgyRowView; switchTo?: ReactNode }) {
   const more = t('Thêm thao tác cho ', 'More actions for ') + row.name;
@@ -315,20 +316,15 @@ export function AgyMenu({ logins, row, switchTo }: { logins: AgyLogins; row: Agy
             {t('Kiểm tra lại', 'Check again')}
           </DropdownMenuItem>
         ) : null}
-        {/* A login Google stopped accepting signs in again at once; any other asks first, under its row. */}
-        {row.relogin ? (
-          fix !== 'relogin' ? (
-            <DropdownMenuItem className={ITEM} disabled={logins.busy || !!logins.notice} onSelect={() => logins.relogin(row)}>
-              {t('Đăng nhập lại', 'Sign in again')}
-            </DropdownMenuItem>
-          ) : null
-        ) : (
+        {/* The row's button signs in again at once; from the menu it asks first, under the row. */}
+        {fix !== 'relogin' ? (
           <DropdownMenuItem className={ITEM} disabled={logins.busy || !!logins.notice || logins.view.indexError} onSelect={() => logins.ask(row.id, 'relogin')}>
             {t('Đăng nhập lại…', 'Sign in again…')}
           </DropdownMenuItem>
-        )}
+        ) : null}
         {rest}
-        <DropdownMenuSeparator />
+        {/* Only between items: a login whose button is the new login, with nothing else to offer, has Đăng xuất alone. */}
+        {switchTo || fix !== 'relogin' || rest ? <DropdownMenuSeparator /> : null}
         <DropdownMenuItem className={ITEM + ' font-med text-bad-ink'} disabled={logins.busy} onSelect={() => logins.ask(row.id)}>
           {t('Đăng xuất…', 'Sign out…')}
         </DropdownMenuItem>

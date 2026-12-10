@@ -261,6 +261,9 @@ describe('the Claude accounts Quota Station keeps', () => {
     expect(within(row).getByText('cần đăng nhập lại').getAttribute('title')).toMatch(/đã hết hạn/);
     const items = within(await menu('lan.acme2')).getAllByRole('menuitem');
     expect(items.map((i) => i.textContent)).toEqual(['Chuyển sang tài khoản này', 'Chi tiết và tên gọi…', 'Tạm dừng tự chuyển…', 'Xoá khỏi máy này…']);
+    // Nothing to switch Claude Code to until it signs in again.
+    expect(items[0].getAttribute('aria-disabled')).toBe('true');
+    expect(items[0].getAttribute('title')).toBe('Cần đăng nhập lại trước khi chuyển');
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
     await press(within(row).getByRole('button', { name: 'Đăng nhập lại lan.acme2' }));
     expect(within(dialog()).getByRole('heading', { name: 'Đăng nhập lại lan.acme2?' })).toBeTruthy();

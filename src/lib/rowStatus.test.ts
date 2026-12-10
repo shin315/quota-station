@@ -21,12 +21,15 @@ describe('a table row’s state chip', () => {
     expect(none).toEqual([]);
     expect(lead.t).toBe('cần xác minh');
     expect(lead.k).toBe('warn');
-    expect(rest).toEqual({ t: '+2', k: '', title: lead.title });
-    expect(lead.title!.split('\n')).toEqual([
+    const lines = [
       'cần xác minh: Google yêu cầu xác minh tài khoản này.',
       'nghỉ tự chuyển: Tự chuyển không chuyển sang tài khoản này.',
       'cập nhật 8 giờ trước',
-    ]);
+    ];
+    expect(lead.title!.split('\n')).toEqual(lines);
+    // "+2" opens the same lines, for the keyboard.
+    expect(rest).toEqual({ t: '+2', k: '', title: lead.title, lines });
+    expect(lead.lines).toBeUndefined();
   });
 
   it('a refusal comes before a warning, and a story that already names its chip is not said twice', () => {
